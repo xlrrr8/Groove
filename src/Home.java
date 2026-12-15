@@ -86,7 +86,14 @@ public class Home extends Activity {
     }
     protected void onPause(){active=false;main.removeCallbacks(ticker);getContentResolver().unregisterContentObserver(watcher);super.onPause();}
     protected void onDestroy(){generation++;main.removeCallbacksAndMessages(null);worker.shutdownNow();view.destroy();super.onDestroy();}
-    public void onBackPressed(){view.evaluateJavascript("back()",v->{if(!"true".equals(v))moveTaskToBack(true);});}
+    @Override public void onBackPressed(){
+        view.evaluateJavascript("back()",handled->{
+            if("false".equals(handled) && !isFinishing() && !isDestroyed()){
+                stopService(new Intent(Home.this,Player.class));
+                finishAndRemoveTask();
+            }
+        });
+    }
     public void onRequestPermissionsResult(int r,String[] p,int[] g){scan();}
     void scan(){
         if(!loaded||isDestroyed())return;
@@ -116,7 +123,7 @@ public class Home extends Activity {
         if(!loaded||isDestroyed())return;
         Player p=Player.live;
         JSONArray a=new JSONArray().put(p!=null&&p.song!=null?p.song.id:-1).put(p!=null&&p.playing)
-            .put(p!=null&&p.ready?p.mp.getCurrentPosition():0).put(p!=null&&p.ready?p.mp.getDuration():0)
+            .put(p!=null?p.position():0).put(p!=null&&p.ready?p.mp.getDuration():0)
             .put(Player.error).put(prefs.getBoolean("shuffle",false)).put(prefs.getBoolean("repeat",false));
         Player.error="";view.evaluateJavascript("statusUpdate("+a+")",null);
     }

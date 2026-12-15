@@ -2,7 +2,7 @@ name: Publish signed Groove preview
 on:
   push:
     branches: [main]
-    paths: ['previews/Groove-0.1.3.apk']
+    paths: ['previews/Groove-0.1.5.apk']
   workflow_dispatch:
 permissions:
   contents: write
@@ -16,13 +16,13 @@ jobs:
           persist-credentials: false
       - name: Verify signed preview
         run: |
-          cp previews/Groove-0.1.3.apk Groove.apk
-          echo '8f0544dc49d567d8b6532c9fda9af8eb480187904704462c7f6ee4fec9c0e189  Groove.apk' | sha256sum -c -
+          cp previews/Groove-0.1.5.apk Groove.apk
+          echo 'de271761c4dfefacc1c4d80ddd9a6439d685fb4750199e41c6dc93f28af79445  Groove.apk' | sha256sum -c -
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs Groove.apk
       - name: Publish preview to the update feed
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create v0.1.3 Groove.apk --target "$GITHUB_SHA" \
-            --title 'Groove 0.1.3 · Android preview' \
-            --notes 'Tap or drag the sliding bottom navigation. Enjoy smoother page transitions, animated artwork, favorites and Insights, with reduced-motion support. Install over the signed 0.1.2 preview to keep your library history.'
+          gh release create v0.1.5 Groove.apk --target "$GITHUB_SHA" \
+            --title 'Groove 0.1.5 · Android preview' \
+            --notes 'Swipe between tabs, seek with a floating timestamp, and explore the animated seven-day listening curve. Navigation icons are bolder. Playback stops when you swipe Groove away from Recents or use Back on Home. Switching apps and locking your screen keep playback running. Install over signed previews 0.1.3 or 0.1.4.'

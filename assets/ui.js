@@ -28,6 +28,69 @@ const reduced=matchMedia('(prefers-reduced-motion: reduce)')
 function motion(el,frames,duration=360,delay=0){
  if(el&&!reduced.matches&&el.animate)el.animate(frames,{duration,delay,fill:'backwards',easing:'cubic-bezier(.19,.82,.24,1)'})
 }
+function weekChart(days){
+ const max=Math.max(1,...days)
+ const points=days.map((v,i)=>[7+i*48,76-v*68/max])
+ // Horizontal handles round each daily peak without overshooting the values.
+ const line=points.map(([x,y],i)=>{
+  if(!i)return `M${x},${y}`
+  const [prevX,prevY]=points[i-1]
+  const mid=(prevX+x)/2
+  return `C${mid},${prevY} ${mid},${y} ${x},${y}`
+ }).join(' ')
+ const labels=days.map((_,i)=>{
+  const date=new Date()
+  date.setDate(date.getDate()-6+i)
+  return date.toLocaleDateString('en',{weekday:'short'})
+ })
+ const sum=days.reduce((a,b)=>a+b,0)
+ return `<section class="chart">Last 7 days
+  <div class="total" data-ms="${sum}">${minutes(sum)}</div>minutes listened
+  <svg viewBox="0 0 302 84" preserveAspectRatio="none" role="img"
+    aria-label="${labels.map((d,i)=>d+' '+minutes(days[i])+' min').join(', ')}">
+   <defs>
+    <linearGradient id="weekFill" x1="0" y1="0" x2="0" y2="1">
+     <stop stop-color="#9fffd1" stop-opacity=".52"/>
+     <stop offset="1" stop-color="#9fffd1" stop-opacity=".02"/>
+    </linearGradient>
+    <clipPath id="weekClip"><rect width="302" height="84"/></clipPath>
+   </defs>
+   <path d="M7 8H295 M7 42H295 M7 76H295" stroke="#ffffff30" stroke-width="1" stroke-dasharray="2 5"/>
+   <g clip-path="url(#weekClip)">
+    <path class="week-area" fill="url(#weekFill)" stroke="none" d="${line} V82 H7 Z"/>
+    <path d="${line}" fill="none" stroke="#acffd4" stroke-width="2.6"/>
+   </g>
+   ${points.map(([x,y])=>`<circle cx="${x}" cy="${y}" r="3.6" stroke="#075547" fill="#d9ffed"/>`).join('')}
+  </svg>
+  <div class="line">${labels.map(d=>'<span>'+d+'</span>').join('')}</div>
+ </section>`
+}
+function animateWeek(){
+ const chart=$('.chart')
+ if(!chart||reduced.matches)return
+ const total=chart.querySelector('.total'),ms=Number(total.dataset.ms)
+ if(!ms)return
+ const finalText=total.textContent
+ const clip=chart.querySelector('rect'),dots=chart.querySelectorAll('circle')
+ const area=chart.querySelector('.week-area')
+ const start=performance.now()+80
+ function draw(now){
+  if(!chart.isConnected)return
+  const t=reduced.matches?1:Math.min(1,Math.max(0,(now-start)/1300))
+  const progress=1-Math.pow(1-t,1.65)
+  const x=302*progress
+  clip.setAttribute('width',x)
+  area.style.opacity=Math.min(1,t*1.7)
+  dots.forEach((dot,i)=>{
+   const u=Math.min(1,Math.max(0,(x-7-i*48)/26+t**16))
+   dot.setAttribute('r',3.6*(u+.33*Math.sin(Math.PI*u)))
+   dot.style.opacity=Math.min(1,3*u)
+  })
+  total.textContent=t===1?finalText:Math.floor(ms/60000*progress).toLocaleString()
+  if(t<1)requestAnimationFrame(draw)
+ }
+ draw(start)
+}
 function enter(old){
  const a=tabs.indexOf(old),b=tabs.indexOf(page)
  const x=a>=0&&b>=0?Math.sign(b-a)*32:0
@@ -37,10 +100,11 @@ function enter(old){
   if(i<10)motion(el,[{opacity:0,transform:'translateY(14px)'},{opacity:1,transform:'none'}],320,Math.min(i,6)*32)
  })
  motion($('.cover'),[{transform:'scale(.85)',opacity:.3},{transform:'none',opacity:1}],510)
- motion($('.chart polyline'),[{strokeDasharray:'420',strokeDashoffset:420},{strokeDasharray:'420',strokeDashoffset:0}],720,90)
+ if(page==='Insights')animateWeek()
  if(old=='Player')motion(footer,[{transform:'translateY(40px)',opacity:0},{transform:'none',opacity:1}])
 }
 function go(p){
+ finishSwipe()
  const old=page
  if(old===p){main.scrollTo({top:0,behavior:reduced.matches?'auto':'smooth'});return}
  if(p=='Player')from=page
@@ -82,6 +146,58 @@ nav.onpointerup=e=>{
 }
 nav.onpointercancel=()=>{start=null;nav.classList.remove('drag');slide(selected)}
 nav.addEventListener('click',e=>{if(skipClick&&e.detail){e.stopPropagation();skipClick=false}},true)
+// Keep taps and vertical scrolling native until the gesture is horizontal.
+let swipe=null,blockTap=false
+main.addEventListener('pointerdown',e=>{
+ blockTap=false
+ if(!e.isPrimary||e.button!==0||!tabs.includes(page)||start||
+    e.target.closest('.tiles,input,.scrub,textarea,select,[contenteditable]'))return
+ swipe={id:e.pointerId,x:e.clientX,y:e.clientY,time:e.timeStamp,tab:tabs.indexOf(page),width:main.clientWidth,locked:false}
+})
+main.addEventListener('dragstart',e=>{if(swipe)e.preventDefault()})
+main.addEventListener('pointermove',e=>{
+ const s=swipe
+ if(!s||s.id!==e.pointerId)return
+ if(e.pointerType==="mouse"&&!(e.buttons&1)){finishSwipe();return}
+ const dx=e.clientX-s.x,dy=e.clientY-s.y
+ if(!s.locked){
+  if(Math.max(Math.abs(dx),Math.abs(dy))<10)return
+  if(Math.abs(dx)<Math.abs(dy)*1.4){swipe=null;return}
+  main.setPointerCapture(e.pointerId)
+  s.locked=blockTap=true
+  if(main.getAnimations)main.getAnimations().forEach(a=>a.cancel())
+ }
+ const edge=!tabs[s.tab-Math.sign(dx)]
+ if(!reduced.matches){
+  const offset=(edge?12:68)*Math.tanh(dx/150)
+  main.style.transform='translateX('+offset+'px)'
+ }
+})
+function finishSwipe(e){
+ if(e&&e.type==='lostpointercapture'&&e.target!==main)return
+ const s=swipe
+ if(!s||(e&&e.pointerId!==s.id))return
+ swipe=null
+ if(!s.locked)return
+ const origin=main.style.transform
+ main.style.transform=''
+ if(e&&e.type==='pointerup'&&tabs[s.tab]===page){
+  const dx=e.clientX-s.x,dist=Math.abs(dx)
+  const next=tabs[s.tab-Math.sign(dx)]
+  const flick=dist>=34&&dist/Math.max(1,e.timeStamp-s.time)>.48
+  if(next&&dist>Math.abs(e.clientY-s.y)&&(dist>=Math.min(88,s.width*.18)||flick)){
+   go(next)
+   return
+  }
+ }
+ if(origin)motion(main,[{transform:origin},{transform:'none'}],220)
+}
+for(const event of ['pointerup','pointercancel','lostpointercapture']){
+ main.addEventListener(event,finishSwipe)
+}
+main.addEventListener('click',e=>{
+ if(blockTap&&e.detail){blockTap=false;e.preventDefault();e.stopPropagation()}
+},true)
 function bar(){
  const t=current()
  footer.hidden=page=='Player'
@@ -105,14 +221,14 @@ function header(){
  $('header').innerHTML=(page=='Player'?btn('back','back'):'')+'<strong>'+(page=='Player'?'':'Groove')+'</strong>'+btn('Settings','more')+btn('theme',dark?'sun':'moon')
 }
 function render(){
+ main.classList.toggle("swipeable",tabs.includes(page))
  header();bar()
  const t=current()
  let html=`<h1>${page}</h1>`
- if(page=='Settings')html+='<h2>Music &amp; Download</h2><p>Indexed audio from both folders and their subfolders on internal storage.</p>'+btn('scan',null,'pill','Refresh library')+btn('settings',null,'pill','Android permissions')+'<h2>Groove 0.1.3</h2>'+btn('updates',null,'pill','Check for updates')
+ if(page=='Settings')html+='<h2>Music &amp; Download</h2><p>Indexed audio from both folders and their subfolders on internal storage.</p>'+btn('scan',null,'pill','Refresh library')+btn('settings',null,'pill','Android permissions')+'<h2>Groove 0.1.5</h2>'+btn('updates',null,'pill','Check for updates')
  else if(page=='Insights'){
-   const [days,ranks,total]=JSON.parse(Groove.insights()),max=Math.max(1,...days)
-   const line=days.map((v,i)=>[5+i*48,76-v*70/max].join(',')).join(' ')
-   html+=`<section class="chart">Last 7 days<div class="total">${minutes(days.reduce((a,b)=>a+b,0))}</div>minutes listened<svg viewBox="0 0 298 82" preserveAspectRatio="none"><polygon fill="#8aefb644" stroke="none" points="5,81 ${line} 293,81"/><polyline points="${line}"/></svg><div class="line">${days.map((_,i)=>'<span>'+new Date(Date.now()-(6-i)*86400000).toLocaleDateString('en',{weekday:'short'})+'</span>').join('')}</div></section><h2>Top tracks</h2><p>All time · ${minutes(total)} min</p>`
+   const [days,ranks,total]=JSON.parse(Groove.insights())
+   html+=weekChart(days)+`<h2>Top tracks</h2><p>All time · ${minutes(total)} min</p>`
    const map=new Map(tracks.map(t=>[t[0],t]))
    html+=ranks.filter(([id,v])=>v&&map.has(id)).sort((a,b)=>b[1]-a[1]).slice(0,10).map(([id,v])=>btn('song:'+id,null,'row',art(map.get(id))+info(map.get(id))+`<small>${minutes(v)} min</small>`)).join('')
  }else if(!tracks.length){
@@ -123,7 +239,7 @@ function render(){
    html+='<p>Your music, offline.</p>'+btn('mix',null,'hero','<b>Afterglow<br>Sessions<span>YOUR LOCAL MIX</span></b>'+icon('play'))+
    '<h2>'+(recent.length?'Recently played':'From your library')+'</h2><div class="tiles">'+(recent.length?recent:tracks).slice(0,12).map(t=>btn('song:'+t[0],null,'tile',art(t)+`<b>${esc(t[1])}</b><small>${esc(t[2])}</small>`)).join('')+'</div><h2>Your library</h2><div class="grid">'+btn('Library','Library','','Songs · '+tracks.length)+btn('Favorites','heart','','Favorites')+btn('Artists',null,'','Artists')+btn('Albums',null,'','Albums')+'</div>'
  }else if(page=='Player'&&t){
-   html='<section class="deck"><div class="sleeve">'+art(t,'cover')+'</div><div class="controls">'+'<div class="line">'+info(t)+btn('fav','heart',t[6]?'on':'','',t[6])+'</div><input aria-label="Seek" type="range" min="0" max="'+st[3]+'" value="'+st[2]+'"><div class="line"><small id="at">'+time(st[2])+'</small><small>'+time(st[3])+'</small></div><div class="buttons">'+btn('shuffle','shuffle',st[5]?'on':'')+btn('prev','prev')+btn('toggle',st[1]?'pause':'play','big')+btn('next','next')+btn('repeat','repeat',st[6]?'on':'')+'</div>'+btn('Queue','Library','pill','Play queue')+'</div></section>'
+   html='<section class="deck"><div class="sleeve">'+art(t,'cover')+'</div><div class="controls">'+'<div class="line">'+info(t)+btn('fav','heart',t[6]?'on':'','',t[6])+'</div>'+timeline()+'<div class="buttons">'+btn('shuffle','shuffle',st[5]?'on':'')+btn('prev','prev')+btn('toggle',st[1]?'pause':'play','big')+btn('next','next')+btn('repeat','repeat',st[6]?'on':'')+'</div>'+btn('Queue','Library','pill','Play queue')+'</div></section>'
  }else if(page=='Search')html+='<input type="search" placeholder="Songs, artists or albums" aria-label="Search"><section></section>'
  else if(page=='Artists'||page=='Albums'){
    const col=page=='Artists'?2:3
@@ -131,19 +247,103 @@ function render(){
  }else if(page=='Collection')html+=rows(tracks.filter(t=>t[filter[0]]==filter[1]))
  else html+=rows(page=='Favorites'?tracks.filter(t=>t[6]):tracks)
  main.innerHTML=html
+ mountSeek()
  if(page=='Search'&&$('input')){$('input').oninput=search;search()}
 }
 function search(){if($('input[type=search]'))$('section').innerHTML=rows(tracks.filter(t=>t.slice(1,4).join(' ').toLowerCase().includes($('input').value.toLowerCase())))}
-let dragging=false
-document.addEventListener('pointerdown',e=>dragging=e.target.type=='range')
-document.addEventListener('pointerup',()=>dragging=false)
-document.addEventListener('change',e=>{if(e.target.type=='range')cmd('seek',+e.target.value)})
+function timeline(){
+ return `<div class="timeline">
+  <div class="scrub">
+   <input aria-label="Seek" type="range" min="0" max="${Math.max(0,st[3])}" value="${st[2]}" ${st[3]>0?'':'disabled'}>
+   <span class="stamp" aria-hidden="true"></span>
+  </div>
+  <div class="clocks"><small id="at"></small><small id="left"></small></div>
+ </div>`
+}
+let dragging=false,frame=0,syncedAt=0
+function mountSeek(){
+ cancelAnimationFrame(frame)
+ dragging=false
+ const slider=$('.scrub input')
+ if(!slider)return
+ const wrap=slider.parentNode,stamp=wrap.querySelector('.stamp'),at=$('#at'),left=$('#left')
+ const duration=+slider.max
+ function paint(ms){
+  const pos=Math.min(duration,Math.max(0,Math.round(ms)))
+  const percent=duration?100*pos/duration:0
+  wrap.style.setProperty('--progress',percent+'%')
+  const label=time(pos)
+  if(at.textContent!==label){
+   at.textContent=stamp.textContent=label
+   slider.setAttribute('aria-valuetext',label+' of '+time(duration))
+  }
+  const rest=duration?'−'+time(Math.ceil((duration-pos)/1000)*1000):'–:––'
+  if(left.textContent!==rest)left.textContent=rest
+ }
+ function sync(){
+  cancelAnimationFrame(frame)
+  if(dragging||!slider.isConnected)return
+  const elapsed=st[1]&&!reduced.matches?Math.min(1000,performance.now()-syncedAt):0
+  slider.value=st[2]+elapsed
+  paint(+slider.value)
+  if(st[1]&&!reduced.matches&&elapsed<1000&&+slider.value<duration)frame=requestAnimationFrame(sync)
+ }
+ slider.sync=sync
+ let pointer=null
+ function scrub(e){
+  const box=slider.getBoundingClientRect()
+  const fraction=(e.clientX-box.left-7.5)/Math.max(1,box.width-15)
+  slider.value=duration*Math.max(0,Math.min(1,fraction))
+  paint(+slider.value)
+ }
+ wrap.onpointerdown=e=>{
+  if(!e.isPrimary||e.button!==0||slider.disabled)return
+  e.preventDefault()
+  pointer=e.pointerId
+  dragging=true
+  wrap.classList.add('seeking')
+  wrap.closest('.controls').classList.add('scrubbing')
+  wrap.setPointerCapture(pointer)
+  scrub(e)
+ }
+ wrap.onpointermove=e=>{if(pointer===e.pointerId)scrub(e)}
+ wrap.onpointerup=e=>{
+  if(pointer!==e.pointerId)return
+  scrub(e)
+  slider.onchange()
+  end()
+ }
+ slider.oninput=()=>paint(+slider.value)
+ slider.onkeydown=e=>{
+  if(!['ArrowLeft','ArrowRight','ArrowDown','ArrowUp'].includes(e.key))return
+  e.preventDefault()
+  slider.value=+slider.value+(['ArrowRight','ArrowUp'].includes(e.key)?5000:-5000)
+  slider.onchange()
+ }
+ slider.onchange=()=>{
+  st[2]=+slider.value
+  syncedAt=performance.now()
+  paint(st[2])
+  cmd('seek',st[2])
+ }
+ function end(){
+  pointer=null
+  dragging=false
+  wrap.classList.remove('seeking')
+  wrap.closest('.controls').classList.remove('scrubbing')
+  sync()
+ }
+ wrap.onlostpointercapture=wrap.onpointercancel=e=>{if(pointer===e.pointerId)end()}
+ sync()
+}
 function statusUpdate(a){
  const changed=[0,1,3,5,6].some(i=>st[i]!=a[i])
  st=a
+ syncedAt=performance.now()
  if(a[4]){clearTimeout(flash);$('aside').hidden=false;$('aside').textContent=a[4];flash=setTimeout(()=>$('aside').hidden=true,3500)}
  if(changed){if(page=='Player')render();else bar()}
- if($('#at')&&!dragging){$('#at').textContent=time(a[2]);$('input').value=a[2]}
+ const slider=$('.scrub input')
+ if(slider)slider.sync()
 }
 document.addEventListener('click',e=>{
  const el=e.target.closest('button');if(!el)return

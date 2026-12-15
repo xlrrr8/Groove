@@ -24,6 +24,7 @@ public class Player extends Service {
     AudioFocusRequest focus;
     boolean ready,playing;
     long tick;
+    int seekTarget=-1;
     SharedPreferences stats;
     Handler handler=new Handler(Looper.getMainLooper());
     Runnable timer=new Runnable(){public void run(){account(); handler.postDelayed(this,3000);}};
@@ -70,7 +71,7 @@ public class Player extends Service {
             .putLong("total",stats.getLong("total",0)+delta).apply();
     }
     void clear(){
-        account(); playing=false; ready=false;
+        account(); playing=false; ready=false; seekTarget=-1;
         if(mp!=null){mp.release();mp=null;}
     }
     void fail(){error="Unable to play this file. Try another track.";clear();stopSelf();}
@@ -83,6 +84,7 @@ public class Player extends Service {
         mp.setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
             .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build());
         mp.setOnErrorListener((p,w,e)->{if(p==mp)fail();return true;});
+        mp.setOnSeekCompleteListener(p->{if(p==mp){seekTarget=-1;publish();}});
         mp.setOnPreparedListener(p->{
             if(p!=mp)return;
             ready=true;
@@ -103,7 +105,15 @@ public class Player extends Service {
         stats.edit().putLong("recent"+song.id,System.currentTimeMillis()).apply();publish();
     }
     void pause(){if(playing){account();playing=false;mp.pause();publish();audio.abandonAudioFocusRequest(focus);}}
-    void seek(int pos){if(ready){account();mp.seekTo(pos);publish();}}
+    // Avoid flashing the old position while MediaPlayer seeks asynchronously.
+    int position(){return !ready?0:seekTarget>=0?seekTarget:mp.getCurrentPosition();}
+    void seek(int pos){
+        if(!ready)return;
+        account();
+        seekTarget=Math.max(0,Math.min(pos,mp.getDuration()));
+        mp.seekTo(seekTarget,MediaPlayer.SEEK_CLOSEST);
+        publish();
+    }
     void skip(int step){
         List<Track> q=songs;
         int n=q.size(),i=0;
@@ -120,7 +130,7 @@ public class Player extends Service {
             PlaybackState.ACTION_PLAY|PlaybackState.ACTION_PAUSE|PlaybackState.ACTION_SEEK_TO|
             PlaybackState.ACTION_SKIP_TO_NEXT|PlaybackState.ACTION_SKIP_TO_PREVIOUS)
             .setState(playing?PlaybackState.STATE_PLAYING:PlaybackState.STATE_PAUSED,
-                ready?mp.getCurrentPosition():0,playing?1:0).build());
+                position(),playing?1:0).build());
         Notification note=new Notification.Builder(this,"music").setSmallIcon(android.R.drawable.ic_media_play)
             .setContentTitle(song.title).setContentText(song.artist)
             .setContentIntent(PendingIntent.getActivity(this,0,new Intent(this,Home.class).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),PendingIntent.FLAG_IMMUTABLE))
