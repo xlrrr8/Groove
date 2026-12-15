@@ -28,9 +28,20 @@ const reduced=matchMedia('(prefers-reduced-motion: reduce)')
 function motion(el,frames,duration=360,delay=0){
  if(el&&!reduced.matches&&el.animate)el.animate(frames,{duration,delay,fill:'backwards',easing:'cubic-bezier(.19,.82,.24,1)'})
 }
-function weekChart(days){
+let period=7,dayOffset=0
+function weekChart(history){
+ const days=history.slice(-period)
+ const last=days.length-1
+ const dates=days.map((_,i)=>{
+  const date=new Date()
+  date.setDate(date.getDate()-last+i)
+  return date
+ })
+ const stamp=i=>dates[i].toLocaleDateString('en-GB',{day:'numeric',month:'short'})
+ const selectedDay=last-Math.min(dayOffset,last)
+ const radius=days.length>7?2.2:3.6
  const max=Math.max(1,...days)
- const points=days.map((v,i)=>[7+i*48,76-v*68/max])
+ const points=days.map((v,i)=>[7+i*288/last,76-v*68/max])
  // Horizontal handles round each daily peak without overshooting the values.
  const line=points.map(([x,y],i)=>{
   if(!i)return `M${x},${y}`
@@ -38,13 +49,15 @@ function weekChart(days){
   const mid=(prevX+x)/2
   return `C${mid},${prevY} ${mid},${y} ${x},${y}`
  }).join(' ')
- const labels=days.map((_,i)=>{
-  const date=new Date()
-  date.setDate(date.getDate()-6+i)
-  return date.toLocaleDateString('en',{weekday:'short'})
- })
+ const labels=dates.map((date,i)=>last===6?date.toLocaleDateString('en',{weekday:'short'}):stamp(i))
  const sum=days.reduce((a,b)=>a+b,0)
- return `<section class="chart">Last 7 days
+ const best=days.lastIndexOf(max)
+ const average=sum/days.length
+ const ticks=last===6?[0,1,2,3,4,5,6]:[0,7,14,21,29]
+ return `<section class="chart">
+  <div class="periods" role="group" aria-label="Listening period">
+   ${[7,30].map(n=>`<button data-do="period:${n}" aria-pressed="${period===n}">${n} days</button>`).join('')}
+  </div>
   <div class="total" data-ms="${sum}">${minutes(sum)}</div>minutes listened
   <svg viewBox="0 0 302 84" preserveAspectRatio="none" role="img"
     aria-label="${labels.map((d,i)=>d+' '+minutes(days[i])+' min').join(', ')}">
@@ -60,10 +73,30 @@ function weekChart(days){
     <path class="week-area" fill="url(#weekFill)" stroke="none" d="${line} V82 H7 Z"/>
     <path d="${line}" fill="none" stroke="#acffd4" stroke-width="2.6"/>
    </g>
-   ${points.map(([x,y])=>`<circle cx="${x}" cy="${y}" r="3.6" stroke="#075547" fill="#d9ffed"/>`).join('')}
+   ${points.map(([x,y],i)=>`<circle class="${i===selectedDay?'chosen':''}" data-label="${stamp(i)} · ${minutes(days[i])} min" cx="${x}" cy="${y}" r="${radius}" stroke="#075547" fill="#d9ffed"/>`).join('')}
   </svg>
-  <div class="line">${labels.map(d=>'<span>'+d+'</span>').join('')}</div>
+  <div class="line">${ticks.map(i=>'<span>'+labels[i]+'</span>').join('')}</div>
+  <div class="day-readout">
+   <button data-do="day:-1" aria-label="Previous day" ${selectedDay===0?'disabled':''}>‹</button>
+   <strong aria-live="polite">${stamp(selectedDay)} · ${minutes(days[selectedDay])} min</strong>
+   <button data-do="day:1" aria-label="Next day" ${selectedDay===last?'disabled':''}>›</button>
+  </div>
+ </section>
+ <section class="stats">
+  <div><small>Daily avg</small><b>${average<60000?minutes(average):Math.round(average/60000).toLocaleString()} min</b></div>
+  <div><small>Active days</small><b>${days.filter(v=>v>0).length} / ${days.length}</b></div>
+  <button data-do="peak:${best}" ${best<0?'disabled':''}><small>Peak day</small><b>${best<0?'—':stamp(best)}</b></button>
  </section>`
+}
+function chooseDay(i){
+ const dots=$('.chart').querySelectorAll('circle')
+ const last=dots.length-1
+ i=Math.max(0,Math.min(last,i))
+ dayOffset=last-i
+ dots.forEach((dot,j)=>dot.classList.toggle('chosen',j===i))
+ $('.day-readout strong').textContent=dots[i].dataset.label
+ $('[data-do="day:-1"]').disabled=i===0
+ $('[data-do="day:1"]').disabled=i===last
 }
 function animateWeek(){
  const chart=$('.chart')
@@ -73,6 +106,7 @@ function animateWeek(){
  const finalText=total.textContent
  const clip=chart.querySelector('rect'),dots=chart.querySelectorAll('circle')
  const area=chart.querySelector('.week-area')
+ const radius=dots.length>7?2.2:3.6
  const start=performance.now()+80
  function draw(now){
   if(!chart.isConnected)return
@@ -82,8 +116,8 @@ function animateWeek(){
   clip.setAttribute('width',x)
   area.style.opacity=Math.min(1,t*1.7)
   dots.forEach((dot,i)=>{
-   const u=Math.min(1,Math.max(0,(x-7-i*48)/26+t**16))
-   dot.setAttribute('r',3.6*(u+.33*Math.sin(Math.PI*u)))
+   const u=Math.min(1,Math.max(0,(x-7-i*288/(dots.length-1))/26+t**16))
+   dot.setAttribute('r',radius*(u+.33*Math.sin(Math.PI*u)))
    dot.style.opacity=Math.min(1,3*u)
   })
   total.textContent=t===1?finalText:Math.floor(ms/60000*progress).toLocaleString()
@@ -115,36 +149,42 @@ function go(p){
 function back(){if(page=='Home')return false;go(page=='Player'?from:page=='Queue'?'Player':'Home');return true}
 const nav=document.createElement('nav')
 nav.setAttribute('aria-label','Main navigation')
-nav.innerHTML=tabs.map(k=>btn(k,k,'',k)).join('')
+nav.innerHTML=tabs.map(k=>btn(k,k,'',k==='Insights'?'':'<span><b>'+k+'</b></span>')).join('')
 footer.append(nav)
 let selected=0,start=null,skipClick=false
-function slide(i){nav.style.setProperty('--slide',100*i+'%')}
+function highlight(i){
+ nav.dataset.tab=i
+ Array.from(nav.children).forEach((el,j)=>el.classList.toggle('active',i===j))
+}
 function select(i){
- selected=i;slide(i)
+ selected=i;highlight(i)
  Array.from(nav.children).forEach((el,j)=>{
-  el.classList.toggle('active',i===j)
   if(i===j)el.setAttribute('aria-current','page');else el.removeAttribute('aria-current')
  })
 }
 nav.onpointerdown=e=>{
  if(!e.isPrimary||e.button!==0)return
- skipClick=false;start={x:e.clientX,id:e.pointerId}
+ if(!e.target.closest('button'))return
+ // Freeze hit areas so expanding a label cannot move the next drag target.
+ const bounds=Array.from(nav.children,el=>el.getBoundingClientRect())
+ const edges=bounds.slice(1).map((r,i)=>(bounds[i].right+r.left)/2)
+ skipClick=false;start={x:e.clientX,id:e.pointerId,edges}
 }
 function position(e){
- const r=nav.getBoundingClientRect()
- return Math.max(0,Math.min(3,(e.clientX-r.left-4)*4/(r.width-8)-.5))
+ return start.edges.filter(x=>e.clientX>=x).length
 }
 nav.onpointermove=e=>{
  if(!start||start.id!==e.pointerId)return
  if(!skipClick&&Math.abs(e.clientX-start.x)<7)return
- skipClick=true;nav.setPointerCapture(e.pointerId);nav.classList.add('drag');slide(position(e))
+ skipClick=true;nav.setPointerCapture(e.pointerId);highlight(position(e))
 }
 nav.onpointerup=e=>{
  if(!start||start.id!==e.pointerId)return
- start=null;nav.classList.remove('drag')
- if(skipClick){const i=Math.round(position(e));select(i);go(tabs[i])}
+ const i=position(e)
+ start=null
+ if(skipClick){select(i);go(tabs[i])}
 }
-nav.onpointercancel=()=>{start=null;nav.classList.remove('drag');slide(selected)}
+nav.onpointercancel=()=>{start=null;highlight(selected)}
 nav.addEventListener('click',e=>{if(skipClick&&e.detail){e.stopPropagation();skipClick=false}},true)
 // Keep taps and vertical scrolling native until the gesture is horizontal.
 let swipe=null,blockTap=false
@@ -225,12 +265,12 @@ function render(){
  header();bar()
  const t=current()
  let html=`<h1>${page}</h1>`
- if(page=='Settings')html+='<h2>Music &amp; Download</h2><p>Indexed audio from both folders and their subfolders on internal storage.</p>'+btn('scan',null,'pill','Refresh library')+btn('settings',null,'pill','Android permissions')+'<h2>Groove 0.1.5</h2>'+btn('updates',null,'pill','Check for updates')
+ if(page=='Settings')html+='<h2>Music &amp; Download</h2><p>Indexed audio from both folders and their subfolders on internal storage.</p>'+btn('scan',null,'pill','Refresh library')+btn('settings',null,'pill','Android permissions')+'<h2>Groove 0.1.6</h2>'+btn('updates',null,'pill','Check for updates')
  else if(page=='Insights'){
    const [days,ranks,total]=JSON.parse(Groove.insights())
    html+=weekChart(days)+`<h2>Top tracks</h2><p>All time · ${minutes(total)} min</p>`
    const map=new Map(tracks.map(t=>[t[0],t]))
-   html+=ranks.filter(([id,v])=>v&&map.has(id)).sort((a,b)=>b[1]-a[1]).slice(0,10).map(([id,v])=>btn('song:'+id,null,'row',art(map.get(id))+info(map.get(id))+`<small>${minutes(v)} min</small>`)).join('')
+   html+=(ranks.filter(([id,v])=>v&&map.has(id)).sort((a,b)=>b[1]-a[1]).slice(0,10).map(([id,v])=>btn('song:'+id,null,'row',art(map.get(id))+info(map.get(id))+`<small>${minutes(v)} min</small>`)).join('')||'<p>Play a track to see it here.</p>')
  }else if(!tracks.length){
    html+='<div class="hero"><b>Afterglow<br>Sessions</b></div><h2>Your music, offline.</h2><p>Groove looks for audio in Music and Download, including subfolders.</p>'
    html+=problem=='permission'?btn('grant',null,'pill','Allow audio access')+btn('settings',null,'pill','Open permissions'): '<p>No indexed audio found.</p>'+btn('scan',null,'pill','Scan again')
@@ -346,8 +386,21 @@ function statusUpdate(a){
  if(slider)slider.sync()
 }
 document.addEventListener('click',e=>{
+ const plot=e.target.closest('.chart svg')
+ if(plot){
+  const rect=plot.getBoundingClientRect()
+  const x=(e.clientX-rect.left)*302/rect.width
+  chooseDay(Math.round((x-7)*(plot.querySelectorAll('circle').length-1)/288))
+  return
+ }
  const el=e.target.closest('button');if(!el)return
  const [k,n]=el.dataset.do.split(':')
+ if(k==='period'){
+  if(period!==+n){period=+n;dayOffset=0;render();animateWeek()}
+  return
+ }
+ if(k==='peak'){chooseDay(+n);return}
+ if(k==='day'){chooseDay(document.querySelectorAll('.chart circle').length-1-dayOffset+Number(n));return}
  if(k=='theme'){dark=!dark;cmd('dark');header();motion($('[data-do=theme] svg'),[{transform:'rotate(-100deg) scale(.6)'},{transform:'none'}],430)}
  else if(k=='back')back()
  else if(k=='group'){const i=page=='Artists'?2:3;filter=[i,tracks[n][i]];go('Collection')}

@@ -31,8 +31,6 @@ small{margin:1px 0;font-size:13px;font-weight:500}
 .grid{display:grid;grid-template-columns:1fr 1fr;gap:9px}
 .grid button,.pill,input[type=search]{background:var(--card);border-radius:14px;padding:13px;justify-content:start}
 .pill{margin:10px 0;width:100%}input[type=search]{width:100%;margin:14px 0}
-nav{justify-content:space-between;margin-top:5px}
-nav button{font-size:12px;flex:1;flex-direction:column;gap:2px;color:var(--muted)}
 .mini{border-radius:15px;background:var(--card);padding:6px 8px;gap:1px}.mini img{width:43px;height:43px;margin-right:9px}
 .mini .info{display:block;font-size:14px}
 .cover{width:min(100%,46vh);height:auto;aspect-ratio:1;margin:10px auto 22px;border-radius:18px;box-shadow:0 14px 32px #001a1833}
@@ -70,7 +68,6 @@ main{min-height:0;overflow-x:hidden}
 .big{width:clamp(50px,9vh,68px);height:clamp(50px,9vh,68px)}
 @media(max-width:345px){
  .grid button{padding:10px 6px;font-size:14px}
- nav{gap:0}nav button{font-size:11px}
  .mini img{margin-right:5px}
 }
 @media(orientation:landscape) and (min-width:480px){
@@ -83,15 +80,10 @@ main{min-height:0;overflow-x:hidden}
  .buttons{margin:5px 0}
  .controls .line b{font-size:20px}
  input[type=range]{margin:0;height:21px}
- nav{margin:0}
- nav button{flex-direction:row;gap:5px}
  .mini{padding-block:1px}
  .mini img{width:37px;height:37px}
  .hero{margin-top:10px;height:114px}
  h1{font-size:28px}
-}
-@media(max-height:540px) and (max-width:479px){
- nav button{flex-direction:column;gap:0}
 }
 @media(max-height:420px){
  body:has(input[type=search]:focus) footer{display:none}
@@ -101,21 +93,38 @@ main{min-height:0;overflow-x:hidden}
 /* Persistent sliding tab selection */
 body{--ease:cubic-bezier(.2,.82,.22,1);--selected:#f5fff9;transition:background-color .34s,color .25s}
 body.dark{--selected:#00352b}
-nav{position:relative;isolation:isolate;gap:0;background:var(--card);border-radius:22px;padding:4px;margin-top:8px;touch-action:pan-y}
-nav:before{content:"";position:absolute;inset:4px auto 4px 4px;width:calc(25% - 2px);border-radius:18px;background:var(--accent);box-shadow:0 3px 7px #00372c21;z-index:-1;transform:translateX(var(--slide,0%));transition:transform .41s var(--ease),background-color .3s}
-nav.drag:before{transition:none}
-nav button{min-width:0;min-height:49px;flex:1 1 0;transition:color .22s,transform .2s}
-nav button.active{color:var(--selected)}
-nav svg{width:21px;height:21px}
-nav svg path{stroke-width:2.6}
-nav .active svg path{stroke-width:3}
+nav{
+ --size:60px;--space:clamp(14px,9vw,46px);--rail:#1d1e1e;--face:#fafafa;
+ display:grid;grid-template-columns:1fr 1fr 1fr 5px var(--space) var(--size);
+ position:relative;isolation:isolate;gap:0;padding-left:5px;margin:12px auto 4px;
+ max-width:360px;touch-action:pan-y;transition:grid-template-columns .34s var(--ease)
+}
+body.dark nav{--rail:#e8f7ee;--face:#10241e}
+nav[data-tab="0"]{grid-template-columns:2fr 1fr 1fr 5px var(--space) var(--size)}
+nav[data-tab="1"]{grid-template-columns:1fr 2fr 1fr 5px var(--space) var(--size)}
+nav[data-tab="2"]{grid-template-columns:1fr 1fr 2fr 5px var(--space) var(--size)}
+nav:before{content:"";position:absolute;inset:0 calc(var(--space) + var(--size)) 0 0;z-index:-1;
+ border-radius:999px;background:var(--rail);box-shadow:0 4px 12px #001d1312}
+nav button{height:calc(var(--size) - 10px);min-width:0;border-radius:999px;
+ color:var(--face);font-size:14px;font-weight:700;overflow:hidden;gap:0}
+nav button span{max-width:0;opacity:0;overflow:hidden;transition:max-width .34s var(--ease),opacity .18s}
+nav button.active{background:var(--face);color:var(--rail)}
+nav button.active span{max-width:68px;opacity:1;transition-delay:0s,.08s}
+nav button span b{margin-left:8px;font-weight:inherit}
+nav svg{width:22px;height:22px}
+nav svg path{stroke-width:1.55}
+nav button:last-child{grid-column:6;height:var(--size);background:var(--rail);
+ box-shadow:0 5px 12px #001d1333}
+nav button:last-child.active{background:var(--face);box-shadow:inset 0 0 0 5px var(--rail),0 5px 12px #001d1326}
+nav button:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
 button{transition:transform .24s var(--ease),opacity .18s,background-color .32s,color .24s}
 button:active{transform:scale(.96);opacity:.84;transition-duration:.09s}
-nav,.mini,input[type=search]{transition:background-color .34s}
+.mini,input[type=search]{transition:background-color .34s}
 input[type=search]:focus{outline:2px solid var(--accent);outline-offset:2px}
 .tiles{scroll-snap-type:x proximity}
 .tile{scroll-snap-align:start}
-@media(max-height:540px){nav{margin-top:2px}nav button{min-height:44px}}
+@media(max-width:350px){nav{--space:14px;--size:54px}nav button{font-size:13px}}
+@media(max-height:540px){nav{--size:54px;margin:3px auto}}
 @media(prefers-reduced-motion:reduce){*,*:before{transition:none!important;animation:none!important}button:active{transform:none}}
 
 /* Keep the full touch target even when the rail is thin. */
@@ -140,3 +149,19 @@ input[type=search]:focus{outline:2px solid var(--accent);outline-offset:2px}
 .scrub input{pointer-events:none}
 .chart .total{font-variant-numeric:tabular-nums}
 main.swipeable{touch-action:pan-y pinch-zoom}
+.chart{position:relative;padding-bottom:4px}
+.periods{position:absolute;right:12px;top:16px;display:flex;background:#002c2875;border-radius:24px;padding:3px}
+.periods button{font-size:12px;min-height:38px;padding:0 10px;border-radius:22px;color:#dbfff1}
+.periods [aria-pressed=true]{background:#aeffd3;color:#053c30}
+.chart .total{max-width:calc(100% - 138px);font-size:clamp(29px,9vw,46px);font-weight:850}
+.chart svg{cursor:pointer;overflow:visible;margin:16px 0 1px}
+.chart circle.chosen{fill:#fff;stroke:#a4ffce;stroke-width:4px;filter:drop-shadow(0 0 4px #74ffb4)}
+.day-readout{display:flex;align-items:center;justify-content:space-between;margin-top:9px;border-top:1px solid #ffffff30;font-size:14px}
+.day-readout button{font-size:26px;color:#c0ffda}
+.day-readout button:disabled{opacity:.32}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:10px;text-align:center}
+.stats div,.stats button{background:var(--card);padding:12px 2px;border-radius:14px}
+.stats button{display:block;background:var(--card);color:var(--accent)}
+.stats small{font-size:12px;margin-bottom:4px}
+.stats b{font-weight:900;font-size:clamp(14px,4vw,18px)}
+@media(max-width:370px){.periods button{padding:0 6px}.chart .total{font-size:25px;max-width:calc(100% - 110px)}}

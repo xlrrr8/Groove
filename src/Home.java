@@ -132,7 +132,7 @@ public class Home extends Activity {
         @JavascriptInterface public String insights(){
             JSONArray days=new JSONArray(),ranks=new JSONArray();
             LocalDate now=LocalDate.now();
-            for(int i=6;i>=0;i--)days.put(prefs.getLong("day"+now.minusDays(i),0));
+            for(int i=29;i>=0;i--)days.put(prefs.getLong("day"+now.minusDays(i),0));
             for(Player.Track t:Player.songs)ranks.put(new JSONArray().put(t.id).put(prefs.getLong("time"+t.id,0)));
             return new JSONArray().put(days).put(ranks).put(prefs.getLong("total",0)).toString();
         }
