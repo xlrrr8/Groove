@@ -1,0 +1,28 @@
+name: Publish signed Groove preview
+on:
+  push:
+    branches: [main]
+    paths: ['previews/Groove-0.1.2.apk']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify signed preview
+        run: |
+          cp previews/Groove-0.1.2.apk Groove.apk
+          echo '9409297b0f8bb36a291e8a54c74b165fc29f3a59c6bd5e0cf90d38da885d6f2d  Groove.apk' | sha256sum -c -
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs Groove.apk
+      - name: Publish preview to the update feed
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create v0.1.2 Groove.apk --target "$GITHUB_SHA" \
+            --title 'Groove 0.1.2 · Android preview' \
+            --notes 'Includes the responsive screen fix and in-app update checks. Future downloads use Android Download Manager. Open the completed download to install it. This preview is signed for upgrades from the chat-distributed previews. Temporary Actions builds have different signatures. Back up data before changing installations.'

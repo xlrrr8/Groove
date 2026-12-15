@@ -39,7 +39,7 @@ function render(){
  header();bar()
  const t=current()
  let html=`<h1>${page}</h1>`
- if(page=='Settings')html+='<h2>Music &amp; Download</h2><p>Indexed audio from both folders and their subfolders on internal storage.</p>'+btn('scan',null,'pill','Refresh library')+btn('settings',null,'pill','Android permissions')+'<h2>Groove 0.1.1</h2>'+btn('updates',null,'pill','Check for updates')
+ if(page=='Settings')html+='<h2>Music &amp; Download</h2><p>Indexed audio from both folders and their subfolders on internal storage.</p>'+btn('scan',null,'pill','Refresh library')+btn('settings',null,'pill','Android permissions')+'<h2>Groove 0.1.2</h2>'+btn('updates',null,'pill','Check for updates')
  else if(page=='Insights'){
    const [days,ranks,total]=JSON.parse(Groove.insights()),max=Math.max(1,...days)
    const line=days.map((v,i)=>[5+i*48,76-v*70/max].join(',')).join(' ')

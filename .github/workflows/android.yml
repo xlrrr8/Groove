@@ -24,6 +24,8 @@ jobs:
       - run: |
           javac -d tests src/Paths.java test/PathsTest.java
           java -cp tests in.xlrrr8.groove.PathsTest
+          javac -d tests src/Versions.java test/VersionsTest.java
+          java -cp tests in.xlrrr8.groove.VersionsTest
           node --check assets/ui.js
       - name: Build preview
         if: github.ref_type != 'tag'

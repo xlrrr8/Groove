@@ -8,7 +8,7 @@ Install Groove.apk, then grant music and audio access. Android grants broad audi
 
 Tap the moon or sun to change theme. Tap the artwork in the library to start a track. Tap the mini player for seeking, shuffle, repeat and favorites. Insights shows a rolling seven-day total, lifetime minutes and favorite tracks by listening time. Time is sampled every three seconds while playback is active. A crash can lose the latest interval. Counts use local MediaStore IDs and can change if your library is reindexed.
 
-Use the three dots → Check for updates to query GitHub. Public releases offer a download through your browser. Private releases open GitHub for sign-in. Confirm installation in Android.
+Use the three dots → Check for updates to query GitHub. Newer public releases with Groove.apk can be downloaded through Android Download Manager. Open the downloaded APK to confirm installation. No browser or GitHub sign-in is needed.
 
 ## Build
 

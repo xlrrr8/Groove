@@ -1,52 +1,86 @@
 package in.xlrrr8.groove;
 
+import android.app.*;
+import android.net.Uri;
+import android.os.Environment;
 import java.io.*;
 import java.net.*;
 import org.json.*;
-import android.app.*;
-import android.content.*;
-import android.net.Uri;
 
 final class Updates {
-    static final String REPO="https://github.com/xlrrr8/Groove/releases";
+    private static final String API = "https://api.github.com/repos/xlrrr8/Groove/releases/latest";
+    private static final String ASSETS = "https://github.com/xlrrr8/Groove/releases/download/";
+
     static void check(Activity a) {
-        new Thread(()->{
+        new Thread(() -> {
+            HttpURLConnection connection = null;
             try {
-                String installed=a.getPackageManager().getPackageInfo(a.getPackageName(),0).versionName;
-                HttpURLConnection c=(HttpURLConnection)new URL("https://api.github.com/repos/xlrrr8/Groove/releases/latest").openConnection();
-                c.setConnectTimeout(8000);c.setReadTimeout(10000);
-                c.setRequestProperty("User-Agent","Groove-Android");
-                if(c.getResponseCode()==404){show(a,"No public release found. Private releases require GitHub sign-in.",REPO);return;}
-                StringBuilder body=new StringBuilder();
-                try(BufferedReader r=new BufferedReader(new InputStreamReader(c.getInputStream(),"UTF-8"))){
-                    String line;while((line=r.readLine())!=null)body.append(line);
-                }finally{c.disconnect();}
-                JSONObject release=new JSONObject(body.toString());
-                String tag=release.getString("tag_name");
-                if(!tag.matches("v[0-9]+[.][0-9]+[.][0-9]+"))throw new IOException();
-                boolean preview=a.getPackageName().endsWith(".preview");
-                String[] old=installed.split("[.]"),next=tag.substring(1).split("[.]");
-                int compare=0;
-                for(int i=0;i<3&&compare==0;i++)compare=Integer.compare(Integer.parseInt(next[i]),Integer.parseInt(old[i]));
-                if(compare<0||compare==0&&!preview){show(a,"You have the latest version.",null);return;}
-                JSONArray files=release.getJSONArray("assets");
-                for(int i=0;i<files.length();i++){
-                    if(files.getJSONObject(i).getString("name").equals("Groove.apk")){
-                        show(a,"Groove "+tag+" is available."+(preview?" This installs separately from this preview.":""),REPO+"/download/"+tag+"/Groove.apk");return;
+                String installed = a.getPackageManager().getPackageInfo(a.getPackageName(),0).versionName;
+                connection = (HttpURLConnection)new URL(API).openConnection();
+                connection.setConnectTimeout(8000);
+                connection.setReadTimeout(10000);
+                connection.setUseCaches(false);
+                connection.setRequestProperty("User-Agent","Groove-Android/"+installed);
+                int code = connection.getResponseCode();
+                if (code == 404) {
+                    show(a,"No published updates yet. You have Groove "+installed+".",null);
+                    return;
+                }
+                if (code == 403 || code == 429) {
+                    show(a,"GitHub is limiting requests. Try again later.",null);
+                    return;
+                }
+                if (code != 200) throw new IOException();
+                StringBuilder body = new StringBuilder();
+                try (BufferedReader reader = new BufferedReader(new InputStreamReader(connection.getInputStream(),"UTF-8"))) {
+                    String line;
+                    while ((line=reader.readLine())!=null) body.append(line);
+                }
+                JSONObject release = new JSONObject(body.toString());
+                String tag = release.getString("tag_name");
+                if (!Versions.newer(tag,installed)) {
+                    show(a,"Groove "+installed+" is up to date.",null);
+                    return;
+                }
+                JSONArray files = release.getJSONArray("assets");
+                for (int i=0; i<files.length(); i++) {
+                    JSONObject file = files.getJSONObject(i);
+                    if ("Groove.apk".equals(file.optString("name")) && file.optLong("size")>0
+                            && "uploaded".equals(file.optString("state"))) {
+                        show(a,"Groove "+tag+" is available. Download to your phone?",tag);
+                        return;
                     }
                 }
-                show(a,"No APK attached to this release.",REPO);
-            }catch(Exception e){show(a,"Could not check for updates. Try again later.",REPO);}
-        }).start();
+                show(a,"The new APK is not ready yet. Please check again later.",null);
+            } catch (Exception e) {
+                show(a,"Could not check for updates. Check your connection and try again.",null);
+            } finally {
+                if (connection!=null) connection.disconnect();
+            }
+        },"GrooveUpdates").start();
     }
-    static void show(Activity a,String message,String url){
+
+    private static void download(Activity a, String tag) {
+        String name = "Groove-"+tag+"-"+System.currentTimeMillis()+".apk";
+        try {
+            DownloadManager.Request request = new DownloadManager.Request(Uri.parse(ASSETS+tag+"/Groove.apk"))
+                .setTitle("Groove "+tag)
+                .setMimeType("application/vnd.android.package-archive")
+                .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS,name)
+                .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
+            a.getSystemService(DownloadManager.class).enqueue(request);
+            show(a,"Download queued. When it finishes, open "+name+" in Downloads and confirm installation.",null);
+        } catch (RuntimeException e) {
+            show(a,"Could not start the download. Check free space and Android Download Manager.",null);
+        }
+    }
+
+    private static void show(Activity a,String message,String tag) {
         a.runOnUiThread(()->{
-            if(a.isFinishing()||a.isDestroyed())return;
-            AlertDialog.Builder dialog=new AlertDialog.Builder(a).setTitle("Groove updates").setMessage(message).setNegativeButton("Close",null);
-            if(url!=null)dialog.setPositiveButton(url.endsWith(".apk")?"Download":"View releases",(d,i)->{
-                try{a.startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(url)));}
-                catch(ActivityNotFoundException ignored){}
-            });
+            if (a.isFinishing() || a.isDestroyed()) return;
+            AlertDialog.Builder dialog = new AlertDialog.Builder(a).setTitle("Groove updates")
+                .setMessage(message).setNegativeButton("Close",null);
+            if (tag!=null) dialog.setPositiveButton("Download",(d,i)->download(a,tag));
             dialog.show();
         });
     }
