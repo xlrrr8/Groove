@@ -44,3 +44,57 @@ input[type=range]{width:100%;accent-color:#b2ffce;margin:17px 0 0}
 .chart svg{width:100%;height:85px;margin:8px 0;display:block}
 .chart .line{font-size:12px}
 aside{position:fixed;bottom:13%;left:5%;width:90%;background:#182e29;color:white;padding:16px;border-radius:15px}
+
+/* The native container already excludes the status bar, navigation and IME. */
+html,body{height:100%;overflow:hidden}
+body{--gutter:clamp(10px,4.5vw,24px)}
+main,header,footer{width:100%;max-width:800px;margin-inline:auto;padding-inline:var(--gutter);min-width:0}
+main{min-height:0;overflow-x:hidden}
+.grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+.grid button,.pill{overflow-wrap:anywhere}
+.tile{flex-basis:clamp(90px,30%,155px)}
+.total{font-size:clamp(34px,12vw,60px);overflow-wrap:anywhere}
+.hero b{font-size:clamp(21px,7.2vw,31px)}
+.hero{padding:clamp(12px,4vw,21px)}
+.player main{padding-bottom:10px}
+.deck{display:grid;height:100%;grid-template-rows:minmax(90px,1fr) auto;gap:clamp(10px,2.5vh,25px)}
+.sleeve{position:relative;min-width:0;min-height:0}
+.cover{position:absolute;inset:0;margin:auto;width:auto;height:100%;max-width:100%;max-height:100%;aspect-ratio:1;object-fit:cover}
+@supports (container-type:size){
+ .sleeve{container-type:size}
+ .cover{width:min(100cqw,100cqh);height:min(100cqw,100cqh)}
+}
+.controls{min-width:0;align-self:center}
+.controls .line b{font-size:clamp(20px,6vw,28px)}
+.controls .pill{margin:0;justify-content:center}
+.buttons{gap:0;justify-content:space-between;margin:clamp(8px,2vh,20px) 0}
+.big{width:clamp(50px,9vh,68px);height:clamp(50px,9vh,68px)}
+input[type=range]{display:block;margin:6px 0;height:26px}
+@media(max-width:345px){
+ .grid button{padding:10px 6px;font-size:14px}
+ nav{gap:0}nav button{font-size:11px}
+ .mini img{margin-right:5px}
+}
+@media(orientation:landscape) and (min-width:480px){
+ .deck{grid-template-columns:minmax(0,1fr) minmax(250px,1.25fr);grid-template-rows:minmax(190px,1fr);gap:3vw}
+ .player main,.player header{max-width:1000px}
+}
+@media(max-height:540px){
+ header,footer{padding-block:1px}
+ .controls .pill{padding:6px}
+ .buttons{margin:5px 0}
+ .controls .line b{font-size:20px}
+ input[type=range]{margin:0;height:21px}
+ nav{margin:0}
+ nav button{flex-direction:row;gap:5px}
+ .mini{padding-block:1px}
+ .mini img{width:37px;height:37px}
+ .hero{margin-top:10px;height:114px}
+ h1{font-size:28px}
+}
+@media(max-height:540px) and (max-width:479px){
+ nav button{flex-direction:column;gap:0}
+}
+@media(max-height:420px){
+ body:has(input[type=search]:focus) footer{display:none}
+}

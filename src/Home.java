@@ -4,6 +4,8 @@ import android.content.*;
 import android.database.*;
 import android.provider.MediaStore;
 import android.webkit.*;
+import android.view.WindowInsets;
+import android.widget.FrameLayout;
 import android.net.Uri;
 import android.os.*;
 import android.graphics.*;
@@ -31,9 +33,23 @@ public class Home extends Activity {
     protected void onCreate(Bundle b){
         super.onCreate(b);
         prefs=getSharedPreferences("groove",0);
-        view=new WebView(this);setContentView(view);
-        view.setOnApplyWindowInsetsListener((v,i)->{
-            v.setPadding(i.getSystemWindowInsetLeft(),i.getSystemWindowInsetTop(),i.getSystemWindowInsetRight(),i.getSystemWindowInsetBottom());return i;});
+        // Size the WebView itself to the usable window. WebView padding does
+        // not reliably change the CSS viewport on edge-to-edge Android.
+        FrameLayout frame=new FrameLayout(this);
+        frame.setBackgroundColor(Color.rgb(3,30,23));
+        view=new WebView(this);
+        frame.addView(view,new FrameLayout.LayoutParams(-1,-1));
+        if(Build.VERSION.SDK_INT>=30){
+            getWindow().setDecorFitsSystemWindows(false);
+            frame.setOnApplyWindowInsetsListener((v,i)->{
+                Insets safe=i.getInsets(WindowInsets.Type.systemBars() |
+                    WindowInsets.Type.displayCutout() | WindowInsets.Type.ime());
+                v.setPadding(safe.left,safe.top,safe.right,safe.bottom);
+                return WindowInsets.CONSUMED;
+            });
+        }
+        setContentView(frame);
+        frame.requestApplyInsets();
         view.getSettings().setJavaScriptEnabled(true);
         view.getSettings().setAllowFileAccess(false);view.getSettings().setAllowContentAccess(false);
         view.setWebViewClient(new WebViewClient(){

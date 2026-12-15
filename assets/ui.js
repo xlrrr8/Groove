@@ -39,7 +39,7 @@ function render(){
  header();bar()
  const t=current()
  let html=`<h1>${page}</h1>`
- if(page=='Settings')html+='<h2>Music &amp; Download</h2><p>Indexed audio from both folders and their subfolders on internal storage.</p>'+btn('scan',null,'pill','Refresh library')+btn('settings',null,'pill','Android permissions')+'<h2>Groove 0.1.0</h2>'+btn('updates',null,'pill','Check for updates')
+ if(page=='Settings')html+='<h2>Music &amp; Download</h2><p>Indexed audio from both folders and their subfolders on internal storage.</p>'+btn('scan',null,'pill','Refresh library')+btn('settings',null,'pill','Android permissions')+'<h2>Groove 0.1.1</h2>'+btn('updates',null,'pill','Check for updates')
  else if(page=='Insights'){
    const [days,ranks,total]=JSON.parse(Groove.insights()),max=Math.max(1,...days)
    const line=days.map((v,i)=>[5+i*48,76-v*70/max].join(',')).join(' ')
@@ -54,7 +54,7 @@ function render(){
    html+='<p>Your music, offline.</p>'+btn('mix',null,'hero','<b>Afterglow<br>Sessions<span>YOUR LOCAL MIX</span></b>'+icon('play'))+
    '<h2>'+(recent.length?'Recently played':'From your library')+'</h2><div class="tiles">'+(recent.length?recent:tracks).slice(0,12).map(t=>btn('song:'+t[0],null,'tile',art(t)+`<b>${esc(t[1])}</b><small>${esc(t[2])}</small>`)).join('')+'</div><h2>Your library</h2><div class="grid">'+btn('Library','Library','','Songs · '+tracks.length)+btn('Favorites','heart','','Favorites')+btn('Artists',null,'','Artists')+btn('Albums',null,'','Albums')+'</div>'
  }else if(page=='Player'&&t){
-   html=art(t,'cover')+'<div class="line">'+info(t)+btn('fav','heart',t[6]?'on':'','',t[6])+'</div><input aria-label="Seek" type="range" min="0" max="'+st[3]+'" value="'+st[2]+'"><div class="line"><small id="at">'+time(st[2])+'</small><small>'+time(st[3])+'</small></div><div class="buttons">'+btn('shuffle','shuffle',st[5]?'on':'')+btn('prev','prev')+btn('toggle',st[1]?'pause':'play','big')+btn('next','next')+btn('repeat','repeat',st[6]?'on':'')+'</div>'+btn('Queue','Library','pill','Play queue')
+   html='<section class="deck"><div class="sleeve">'+art(t,'cover')+'</div><div class="controls">'+'<div class="line">'+info(t)+btn('fav','heart',t[6]?'on':'','',t[6])+'</div><input aria-label="Seek" type="range" min="0" max="'+st[3]+'" value="'+st[2]+'"><div class="line"><small id="at">'+time(st[2])+'</small><small>'+time(st[3])+'</small></div><div class="buttons">'+btn('shuffle','shuffle',st[5]?'on':'')+btn('prev','prev')+btn('toggle',st[1]?'pause':'play','big')+btn('next','next')+btn('repeat','repeat',st[6]?'on':'')+'</div>'+btn('Queue','Library','pill','Play queue')+'</div></section>'
  }else if(page=='Search')html+='<input type="search" placeholder="Songs, artists or albums" aria-label="Search"><section></section>'
  else if(page=='Artists'||page=='Albums'){
    const col=page=='Artists'?2:3
