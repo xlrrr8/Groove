@@ -98,3 +98,23 @@ input[type=range]{display:block;margin:6px 0;height:26px}
 @media(max-height:420px){
  body:has(input[type=search]:focus) footer{display:none}
 }
+
+
+/* Persistent sliding tab selection */
+body{--ease:cubic-bezier(.2,.82,.22,1);--selected:#f5fff9;transition:background-color .34s,color .25s}
+body.dark{--selected:#00352b}
+nav{position:relative;isolation:isolate;gap:0;background:var(--card);border-radius:22px;padding:4px;margin-top:8px;touch-action:pan-y}
+nav:before{content:"";position:absolute;inset:4px auto 4px 4px;width:calc(25% - 2px);border-radius:18px;background:var(--accent);box-shadow:0 3px 7px #00372c21;z-index:-1;transform:translateX(var(--slide,0%));transition:transform .41s var(--ease),background-color .3s}
+nav.drag:before{transition:none}
+nav button{min-width:0;min-height:49px;flex:1 1 0;transition:color .22s,transform .2s}
+nav button.active{color:var(--selected)}
+nav svg{width:21px;height:21px}
+nav .active svg{stroke-width:2.1}
+button{transition:transform .24s var(--ease),opacity .18s,background-color .32s,color .24s}
+button:active{transform:scale(.96);opacity:.84;transition-duration:.09s}
+nav,.mini,input[type=search]{transition:background-color .34s}
+input[type=search]:focus{outline:2px solid var(--accent);outline-offset:2px}
+.tiles{scroll-snap-type:x proximity}
+.tile{scroll-snap-align:start}
+@media(max-height:540px){nav{margin-top:2px}nav button{min-height:44px}}
+@media(prefers-reduced-motion:reduce){*,*:before{transition:none!important;animation:none!important}button:active{transform:none}}

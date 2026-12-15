@@ -23,13 +23,82 @@ const time=n=>Math.floor(n/60000)+':'+String(Math.floor(n/1000)%60).padStart(2,'
 const minutes=n=>n>0&&n<60000?'&lt;1':Math.floor(n/60000).toLocaleString()
 function rows(ts){return ts.map(t=>btn('song:'+t[0],null,'row',art(t)+info(t)+`<small>${time(t[4])}</small>`)).join('')||'<p>No tracks here yet.</p>'}
 function library(data,issue=''){tracks=data;problem=issue;if(page!='Search')render();else search()}
-function go(p){if(p=='Player'&&page!='Player')from=page;page=p;render();main.scrollTop=0}
+const tabs=['Home','Search','Library','Insights']
+const reduced=matchMedia('(prefers-reduced-motion: reduce)')
+function motion(el,frames,duration=360,delay=0){
+ if(el&&!reduced.matches&&el.animate)el.animate(frames,{duration,delay,fill:'backwards',easing:'cubic-bezier(.19,.82,.24,1)'})
+}
+function enter(old){
+ const a=tabs.indexOf(old),b=tabs.indexOf(page)
+ const x=a>=0&&b>=0?Math.sign(b-a)*32:0
+ motion(main,[{opacity:.35,transform:'translate('+x+'px,'+(x?0:page=='Player'?48:12)+'px)'},{opacity:1,transform:'none'}],370)
+ motion($('nav .active svg'),[{transform:'scale(.82)'},{transform:'scale(1.14) translateY(-2px)',offset:.6},{transform:'none'}],380)
+ main.querySelectorAll('.tile,.grid button,.row:nth-child(-n+7),.controls,.pill:nth-child(-n+6)').forEach((el,i)=>{
+  if(i<10)motion(el,[{opacity:0,transform:'translateY(14px)'},{opacity:1,transform:'none'}],320,Math.min(i,6)*32)
+ })
+ motion($('.cover'),[{transform:'scale(.85)',opacity:.3},{transform:'none',opacity:1}],510)
+ motion($('.chart polyline'),[{strokeDasharray:'420',strokeDashoffset:420},{strokeDasharray:'420',strokeDashoffset:0}],720,90)
+ if(old=='Player')motion(footer,[{transform:'translateY(40px)',opacity:0},{transform:'none',opacity:1}])
+}
+function go(p){
+ const old=page
+ if(old===p){main.scrollTo({top:0,behavior:reduced.matches?'auto':'smooth'});return}
+ if(p=='Player')from=page
+ page=p;render();main.scrollTop=0
+ if(main.getAnimations)main.getAnimations().forEach(a=>a.cancel())
+ enter(old)
+}
 function back(){if(page=='Home')return false;go(page=='Player'?from:page=='Queue'?'Player':'Home');return true}
+const nav=document.createElement('nav')
+nav.setAttribute('aria-label','Main navigation')
+nav.innerHTML=tabs.map(k=>btn(k,k,'',k)).join('')
+footer.append(nav)
+let selected=0,start=null,skipClick=false
+function slide(i){nav.style.setProperty('--slide',100*i+'%')}
+function select(i){
+ selected=i;slide(i)
+ Array.from(nav.children).forEach((el,j)=>{
+  el.classList.toggle('active',i===j)
+  if(i===j)el.setAttribute('aria-current','page');else el.removeAttribute('aria-current')
+ })
+}
+nav.onpointerdown=e=>{
+ if(!e.isPrimary||e.button!==0)return
+ skipClick=false;start={x:e.clientX,id:e.pointerId}
+}
+function position(e){
+ const r=nav.getBoundingClientRect()
+ return Math.max(0,Math.min(3,(e.clientX-r.left-4)*4/(r.width-8)-.5))
+}
+nav.onpointermove=e=>{
+ if(!start||start.id!==e.pointerId)return
+ if(!skipClick&&Math.abs(e.clientX-start.x)<7)return
+ skipClick=true;nav.setPointerCapture(e.pointerId);nav.classList.add('drag');slide(position(e))
+}
+nav.onpointerup=e=>{
+ if(!start||start.id!==e.pointerId)return
+ start=null;nav.classList.remove('drag')
+ if(skipClick){const i=Math.round(position(e));select(i);go(tabs[i])}
+}
+nav.onpointercancel=()=>{start=null;nav.classList.remove('drag');slide(selected)}
+nav.addEventListener('click',e=>{if(skipClick&&e.detail){e.stopPropagation();skipClick=false}},true)
 function bar(){
  const t=current()
  footer.hidden=page=='Player'
- footer.innerHTML=(t?`<div class="mini">${art(t)}${btn('Player',null,'info',info(t))}${btn('toggle',st[1]?'pause':'play')}${btn('next','next')}</div>`:'')+
- '<nav>'+['Home','Search','Library','Insights'].map(k=>btn(k,k,page==k?'active':'',k)).join('')+'</nav>'
+ const mini=footer.querySelector('.mini')
+ if(!t){if(mini)mini.remove()}
+ else if(!footer.hidden){
+  const item=mini||document.createElement('div')
+  item.className='mini'
+  if(!mini)footer.prepend(item)
+  const id=t[0]+':'+st[1]
+  if(item.dataset.key!==id){
+   item.dataset.key=id
+   item.innerHTML=art(t)+btn('Player',null,'info',info(t))+btn('toggle',st[1]?'pause':'play')+btn('next','next')
+   motion(item.querySelector('[data-do=toggle] svg'),[{transform:'scale(.65)'},{transform:'none'}],220)
+  }
+ }
+ if(!start)select(['Artists','Albums','Favorites','Collection'].includes(page)?2:tabs.indexOf(page)<0?selected:tabs.indexOf(page))
 }
 function header(){
  document.body.className=(dark?'dark ':'')+(page=='Player'?'player':'')
@@ -39,7 +108,7 @@ function render(){
  header();bar()
  const t=current()
  let html=`<h1>${page}</h1>`
- if(page=='Settings')html+='<h2>Music &amp; Download</h2><p>Indexed audio from both folders and their subfolders on internal storage.</p>'+btn('scan',null,'pill','Refresh library')+btn('settings',null,'pill','Android permissions')+'<h2>Groove 0.1.2</h2>'+btn('updates',null,'pill','Check for updates')
+ if(page=='Settings')html+='<h2>Music &amp; Download</h2><p>Indexed audio from both folders and their subfolders on internal storage.</p>'+btn('scan',null,'pill','Refresh library')+btn('settings',null,'pill','Android permissions')+'<h2>Groove 0.1.3</h2>'+btn('updates',null,'pill','Check for updates')
  else if(page=='Insights'){
    const [days,ranks,total]=JSON.parse(Groove.insights()),max=Math.max(1,...days)
    const line=days.map((v,i)=>[5+i*48,76-v*70/max].join(',')).join(' ')
@@ -79,17 +148,18 @@ function statusUpdate(a){
 document.addEventListener('click',e=>{
  const el=e.target.closest('button');if(!el)return
  const [k,n]=el.dataset.do.split(':')
- if(k=='theme'){dark=!dark;cmd('dark');header()}
+ if(k=='theme'){dark=!dark;cmd('dark');header();motion($('[data-do=theme] svg'),[{transform:'rotate(-100deg) scale(.6)'},{transform:'none'}],430)}
  else if(k=='back')back()
  else if(k=='group'){const i=page=='Artists'?2:3;filter=[i,tracks[n][i]];go('Collection')}
  else if(k=='song'||k=='mix'){
    const t=k=='song'?tracks.find(t=>t[0]==n):tracks[Math.floor(Math.random()*tracks.length)]
    if(k=='mix'&&!st[5])cmd('shuffle')
    t[5]=Date.now();cmd('play',t[0]);st=[t[0],false,0,t[4],'',st[5],st[6]];go('Player')
- }else if(k=='fav'){let t=current();t[6]=!t[6];cmd('fav',t[0]);render()}
+ }else if(k=='fav'){let t=current();t[6]=!t[6];cmd('fav',t[0]);render();motion($('[data-do=fav] svg'),[{transform:'scale(.75)'},{transform:'scale(1.32)'},{transform:'none'}],350)}
  else if(k=='scan'){go('Home');cmd(k)}
  else if(/^[A-Z]/.test(k))go(k)
  else cmd(k)
 })
 header();main.innerHTML='<h2>Finding your music…</h2>'
+
 
