@@ -1,0 +1,62 @@
+name: Android
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+      - run: |
+          javac -d tests src/Paths.java test/PathsTest.java
+          java -cp tests in.xlrrr8.groove.PathsTest
+          node --check assets/ui.js
+      - name: Build preview
+        if: github.ref_type != 'tag'
+        run: |
+          export KEYSTORE="$RUNNER_TEMP/preview.jks" KS_PASS=android PREVIEW=1
+          keytool -genkeypair -keystore "$KEYSTORE" -storepass android -alias preview -keyalg RSA -validity 3650 -dname CN=Preview
+          bash build.sh
+      - name: Sign release
+        if: github.ref_type == 'tag'
+        env:
+          STORE: ${{ secrets.GROOVE_KEYSTORE_BASE64 }}
+          KS_PASS: ${{ secrets.GROOVE_PASSWORD }}
+        run: |
+          set -eu
+          export KEYSTORE="$RUNNER_TEMP/release.jks"
+          trap 'rm -f "$KEYSTORE"' EXIT
+          test -n "$STORE" && test -n "$KS_PASS" || { echo 'Missing signing secrets'; exit 1; }
+          printf '%s' "$STORE" | base64 --decode > "$KEYSTORE"
+          unset STORE
+          bash build.sh
+          version=$("$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging build/Groove.apk | sed -n "s/.*versionName='\([^']*\)'.*/\1/p")
+          test "$GITHUB_REF_NAME" = "v$version"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Groove
+          path: build/Groove.apk
+  release:
+    needs: apk
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Groove
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" Groove.apk --verify-tag --generate-notes --repo "$GITHUB_REPOSITORY"

@@ -1,0 +1,29 @@
+# Groove · Afterglow Sage
+
+A personal Android music player for Android 10 or later. Java handles media, storage and playback. A bundled WebView renders the Sage interface offline with Nunito. The only remote request is a manual GitHub release check.
+
+## Try a preview
+
+Install Groove.apk, then grant music and audio access. Android grants broad audio read permission. Groove filters MediaStore queries to the Music and Download folders on primary shared storage, including subfolders. It never modifies audio files. Unindexed files and protected downloads are unavailable.
+
+Tap the moon or sun to change theme. Tap the artwork in the library to start a track. Tap the mini player for seeking, shuffle, repeat and favorites. Insights shows a rolling seven-day total, lifetime minutes and favorite tracks by listening time. Time is sampled every three seconds while playback is active. A crash can lose the latest interval. Counts use local MediaStore IDs and can change if your library is reindexed.
+
+Use the three dots → Check for updates to query GitHub. Public releases offer a download through your browser. Private releases open GitHub for sign-in. Confirm installation in Android.
+
+## Build
+
+Install JDK 17, Android SDK platform 35, build tools 35.0.0 and zip. Set ANDROID_HOME. Set KEYSTORE to the path to your own keystore and KS_PASS to the password. Use the same password for the key and store. Never commit signing credentials.
+
+Run PREVIEW=1 bash build.sh for a preview or bash build.sh for a release. Output is build/Groove.apk. The preview has a separate package name and does not transfer data to the release.
+
+## GitHub Actions
+
+Pushes to main build preview artifacts. Each CI preview uses a temporary signing key, so replacing an earlier CI preview may require uninstalling it and losing its local history. Use releases for daily use.
+
+For releases, back up a permanent signing key securely. Add GROOVE_KEYSTORE_BASE64 (base64 of the keystore) and GROOVE_PASSWORD as Actions secrets. Increment versionCode and versionName in AndroidManifest.xml, update the displayed version in assets/ui.js and push a matching tag such as v0.1.0. The workflow checks the version, signs the APK and publishes a GitHub Release with repository visibility. Only tag trusted code.
+
+## Checks
+
+Run javac -d tests src/Paths.java test/PathsTest.java then java -cp tests in.xlrrr8.groove.PathsTest. Use node --check assets/ui.js. On a phone, verify access denial and grant, subfolder discovery, artwork, pause and seek, background playback, headphone disconnect, notification controls and a signed upgrade before relying on this preview.
+
+Nunito is distributed under the SIL Open Font License in assets/OFL.txt.

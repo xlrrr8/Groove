@@ -1,0 +1,95 @@
+const $=s=>document.querySelector(s), main=$('main'), footer=$('footer')
+const paths={
+ sun:'M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0 M12 1v3m0 16v3M1 12h3m16 0h3M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2',
+ moon:'M21 14A9.5 9.5 0 0 1 10 3a9.5 9.5 0 1 0 11 11Z',
+ Home:'M3 10l9-8 9 8v11h-6v-7H9v7H3Z',Search:'M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0M15 15l6 6',
+ Library:'M4 4v16M9 4v16M14 5l5 15',Insights:'M4 20v-6M11 20V9M18 20V3',
+ play:'M6 3v18l14-9Z',pause:'M6 4h4v16H6zM14 4h4v16h-4z',
+ next:'M4 5v14l12-7ZM19 5v14',prev:'M20 5v14L8 12ZM5 5v14',
+ heart:'M12 21L3 12C-2 4 7 0 12 7C17 0 26 4 21 12Z',
+ repeat:'M3 11V9q0-4 4-4h13l-3-3M20 5l-3 3M21 13v2q0 4-4 4H4l3-3M4 19l3 3',
+ shuffle:'M2 5c10 0 9 14 19 14l-3-3M21 19l-3 3M2 19q5 0 7-4M14 9q2-4 7-4l-3-3M21 5l-3 3',
+ back:'M4 8l8 8 8-8',more:'M4 12h1m6 0h1m6 0h1'}
+let page='Home',from='Home',dark=Groove.dark(),tracks=[],problem='',st=[-1,false,0,0,'',false,false],filter='',flash
+const cmd=(k,n=0)=>Groove.send(k,n)
+const esc=v=>String(v??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
+function icon(k,fill=false){return `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${paths[k]}" fill="${fill||['play','pause','next','prev'].includes(k)?'currentColor':'none'}" stroke-width="${k=='more'?3.5:1.7}"/></svg>`}
+const btn=(act,k,cl='',text='',fill=false)=>`<button data-do="${act}" class="${cl}" aria-label="${k||act}">${k?icon(k,fill):''}${text}</button>`
+const art=(t,cl='')=>`<img loading="lazy" alt="" class="${cl}" src="/art/${t[0]}">`
+document.addEventListener('error',e=>{if(e.target.tagName=='IMG'&&e.target.src.includes('/art/'))e.target.src='hills.png'},true)
+const current=()=>tracks.find(t=>t[0]==st[0])
+const info=t=>`<div class="info"><b>${esc(t[1])}</b><small>${esc(t[2])}</small></div>`
+const time=n=>Math.floor(n/60000)+':'+String(Math.floor(n/1000)%60).padStart(2,'0')
+const minutes=n=>n>0&&n<60000?'&lt;1':Math.floor(n/60000).toLocaleString()
+function rows(ts){return ts.map(t=>btn('song:'+t[0],null,'row',art(t)+info(t)+`<small>${time(t[4])}</small>`)).join('')||'<p>No tracks here yet.</p>'}
+function library(data,issue=''){tracks=data;problem=issue;if(page!='Search')render();else search()}
+function go(p){if(p=='Player'&&page!='Player')from=page;page=p;render();main.scrollTop=0}
+function back(){if(page=='Home')return false;go(page=='Player'?from:page=='Queue'?'Player':'Home');return true}
+function bar(){
+ const t=current()
+ footer.hidden=page=='Player'
+ footer.innerHTML=(t?`<div class="mini">${art(t)}${btn('Player',null,'info',info(t))}${btn('toggle',st[1]?'pause':'play')}${btn('next','next')}</div>`:'')+
+ '<nav>'+['Home','Search','Library','Insights'].map(k=>btn(k,k,page==k?'active':'',k)).join('')+'</nav>'
+}
+function header(){
+ document.body.className=(dark?'dark ':'')+(page=='Player'?'player':'')
+ $('header').innerHTML=(page=='Player'?btn('back','back'):'')+'<strong>'+(page=='Player'?'':'Groove')+'</strong>'+btn('Settings','more')+btn('theme',dark?'sun':'moon')
+}
+function render(){
+ header();bar()
+ const t=current()
+ let html=`<h1>${page}</h1>`
+ if(page=='Settings')html+='<h2>Music &amp; Download</h2><p>Indexed audio from both folders and their subfolders on internal storage.</p>'+btn('scan',null,'pill','Refresh library')+btn('settings',null,'pill','Android permissions')+'<h2>Groove 0.1.0</h2>'+btn('updates',null,'pill','Check for updates')
+ else if(page=='Insights'){
+   const [days,ranks,total]=JSON.parse(Groove.insights()),max=Math.max(1,...days)
+   const line=days.map((v,i)=>[5+i*48,76-v*70/max].join(',')).join(' ')
+   html+=`<section class="chart">Last 7 days<div class="total">${minutes(days.reduce((a,b)=>a+b,0))}</div>minutes listened<svg viewBox="0 0 298 82" preserveAspectRatio="none"><polygon fill="#8aefb644" stroke="none" points="5,81 ${line} 293,81"/><polyline points="${line}"/></svg><div class="line">${days.map((_,i)=>'<span>'+new Date(Date.now()-(6-i)*86400000).toLocaleDateString('en',{weekday:'short'})+'</span>').join('')}</div></section><h2>Top tracks</h2><p>All time · ${minutes(total)} min</p>`
+   const map=new Map(tracks.map(t=>[t[0],t]))
+   html+=ranks.filter(([id,v])=>v&&map.has(id)).sort((a,b)=>b[1]-a[1]).slice(0,10).map(([id,v])=>btn('song:'+id,null,'row',art(map.get(id))+info(map.get(id))+`<small>${minutes(v)} min</small>`)).join('')
+ }else if(!tracks.length){
+   html+='<div class="hero"><b>Afterglow<br>Sessions</b></div><h2>Your music, offline.</h2><p>Groove looks for audio in Music and Download, including subfolders.</p>'
+   html+=problem=='permission'?btn('grant',null,'pill','Allow audio access')+btn('settings',null,'pill','Open permissions'): '<p>No indexed audio found.</p>'+btn('scan',null,'pill','Scan again')
+ }else if(page=='Home'){
+   const recent=tracks.filter(t=>t[5]).sort((a,b)=>b[5]-a[5])
+   html+='<p>Your music, offline.</p>'+btn('mix',null,'hero','<b>Afterglow<br>Sessions<span>YOUR LOCAL MIX</span></b>'+icon('play'))+
+   '<h2>'+(recent.length?'Recently played':'From your library')+'</h2><div class="tiles">'+(recent.length?recent:tracks).slice(0,12).map(t=>btn('song:'+t[0],null,'tile',art(t)+`<b>${esc(t[1])}</b><small>${esc(t[2])}</small>`)).join('')+'</div><h2>Your library</h2><div class="grid">'+btn('Library','Library','','Songs · '+tracks.length)+btn('Favorites','heart','','Favorites')+btn('Artists',null,'','Artists')+btn('Albums',null,'','Albums')+'</div>'
+ }else if(page=='Player'&&t){
+   html=art(t,'cover')+'<div class="line">'+info(t)+btn('fav','heart',t[6]?'on':'','',t[6])+'</div><input aria-label="Seek" type="range" min="0" max="'+st[3]+'" value="'+st[2]+'"><div class="line"><small id="at">'+time(st[2])+'</small><small>'+time(st[3])+'</small></div><div class="buttons">'+btn('shuffle','shuffle',st[5]?'on':'')+btn('prev','prev')+btn('toggle',st[1]?'pause':'play','big')+btn('next','next')+btn('repeat','repeat',st[6]?'on':'')+'</div>'+btn('Queue','Library','pill','Play queue')
+ }else if(page=='Search')html+='<input type="search" placeholder="Songs, artists or albums" aria-label="Search"><section></section>'
+ else if(page=='Artists'||page=='Albums'){
+   const col=page=='Artists'?2:3
+   html+=[...new Set(tracks.map(t=>t[col]))].map(v=>btn('group:'+tracks.findIndex(t=>t[col]==v),null,'pill',esc(v||'Unknown'))).join('')
+ }else if(page=='Collection')html+=rows(tracks.filter(t=>t[filter[0]]==filter[1]))
+ else html+=rows(page=='Favorites'?tracks.filter(t=>t[6]):tracks)
+ main.innerHTML=html
+ if(page=='Search'&&$('input')){$('input').oninput=search;search()}
+}
+function search(){if($('input[type=search]'))$('section').innerHTML=rows(tracks.filter(t=>t.slice(1,4).join(' ').toLowerCase().includes($('input').value.toLowerCase())))}
+let dragging=false
+document.addEventListener('pointerdown',e=>dragging=e.target.type=='range')
+document.addEventListener('pointerup',()=>dragging=false)
+document.addEventListener('change',e=>{if(e.target.type=='range')cmd('seek',+e.target.value)})
+function statusUpdate(a){
+ const changed=[0,1,3,5,6].some(i=>st[i]!=a[i])
+ st=a
+ if(a[4]){clearTimeout(flash);$('aside').hidden=false;$('aside').textContent=a[4];flash=setTimeout(()=>$('aside').hidden=true,3500)}
+ if(changed){if(page=='Player')render();else bar()}
+ if($('#at')&&!dragging){$('#at').textContent=time(a[2]);$('input').value=a[2]}
+}
+document.addEventListener('click',e=>{
+ const el=e.target.closest('button');if(!el)return
+ const [k,n]=el.dataset.do.split(':')
+ if(k=='theme'){dark=!dark;cmd('dark');header()}
+ else if(k=='back')back()
+ else if(k=='group'){const i=page=='Artists'?2:3;filter=[i,tracks[n][i]];go('Collection')}
+ else if(k=='song'||k=='mix'){
+   const t=k=='song'?tracks.find(t=>t[0]==n):tracks[Math.floor(Math.random()*tracks.length)]
+   if(k=='mix'&&!st[5])cmd('shuffle')
+   t[5]=Date.now();cmd('play',t[0]);st=[t[0],false,0,t[4],'',st[5],st[6]];go('Player')
+ }else if(k=='fav'){let t=current();t[6]=!t[6];cmd('fav',t[0]);render()}
+ else if(k=='scan'){go('Home');cmd(k)}
+ else if(/^[A-Z]/.test(k))go(k)
+ else cmd(k)
+})
+header();main.innerHTML='<h2>Finding your music…</h2>'
+

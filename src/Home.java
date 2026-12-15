@@ -1,0 +1,137 @@
+package in.xlrrr8.groove;
+import android.app.*;
+import android.content.*;
+import android.database.*;
+import android.provider.MediaStore;
+import android.webkit.*;
+import android.net.Uri;
+import android.os.*;
+import android.graphics.*;
+import android.util.Size;
+import java.io.*;
+import java.util.*;
+import java.time.LocalDate;
+import java.util.concurrent.*;
+import org.json.*;
+
+public class Home extends Activity {
+    WebView view;
+    Handler main=new Handler(Looper.getMainLooper());
+    ExecutorService worker=Executors.newSingleThreadExecutor();
+    SharedPreferences prefs;
+    Uri audio=MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY);
+    String permission=Build.VERSION.SDK_INT>=33?"android.permission.READ_MEDIA_AUDIO":"android.permission.READ_EXTERNAL_STORAGE";
+    boolean loaded,active;
+    int generation;
+    Runnable refresh=()->scan();
+    ContentObserver watcher=new ContentObserver(main){
+        public void onChange(boolean b){main.removeCallbacks(refresh);main.postDelayed(refresh,650);}
+    };
+    Runnable ticker=new Runnable(){public void run(){if(active){state();main.postDelayed(this,600);}}};
+    protected void onCreate(Bundle b){
+        super.onCreate(b);
+        prefs=getSharedPreferences("groove",0);
+        view=new WebView(this);setContentView(view);
+        view.setOnApplyWindowInsetsListener((v,i)->{
+            v.setPadding(i.getSystemWindowInsetLeft(),i.getSystemWindowInsetTop(),i.getSystemWindowInsetRight(),i.getSystemWindowInsetBottom());return i;});
+        view.getSettings().setJavaScriptEnabled(true);
+        view.getSettings().setAllowFileAccess(false);view.getSettings().setAllowContentAccess(false);
+        view.setWebViewClient(new WebViewClient(){
+            public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest req){return true;}
+            public WebResourceResponse shouldInterceptRequest(WebView v,WebResourceRequest req){
+                String path=req.getUrl().getPath();
+                if("https://groove.invalid".equals(req.getUrl().getScheme()+"://"+req.getUrl().getAuthority())){
+                    try{
+                        if(path.startsWith("/art/")){
+                            long id=Long.parseLong(path.substring(5));
+                            for(Player.Track t:Player.songs)if(t.id==id){
+                                Bitmap art=getContentResolver().loadThumbnail(t.uri,new Size(600,600),null);
+                                ByteArrayOutputStream out=new ByteArrayOutputStream();
+                                art.compress(Bitmap.CompressFormat.JPEG,88,out);
+                                return new WebResourceResponse("image/jpeg",null,new ByteArrayInputStream(out.toByteArray()));
+                            }
+                        }
+                        if(path.matches("/(index.html|hills.png|nunito.ttf|ui.js|style.css)")){
+                            String mime=path.endsWith("html")?"text/html":path.endsWith("css")?"text/css":path.endsWith("js")?"application/javascript":path.endsWith("png")?"image/png":"font/ttf";
+                            return new WebResourceResponse(mime,null,getAssets().open(path.substring(1)));
+                        }
+                    }catch(Exception ignored){}
+                }
+                return new WebResourceResponse("text/plain","UTF-8",null);
+            }
+            public void onPageFinished(WebView v,String url){loaded=true;scan();state();}
+        });
+        view.addJavascriptInterface(new Bridge(),"Groove");
+        view.loadUrl("https://groove.invalid/index.html");
+    }
+    protected void onResume(){
+        super.onResume();active=true;ticker.run();scan();
+        getContentResolver().registerContentObserver(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,true,watcher);
+    }
+    protected void onPause(){active=false;main.removeCallbacks(ticker);getContentResolver().unregisterContentObserver(watcher);super.onPause();}
+    protected void onDestroy(){generation++;main.removeCallbacksAndMessages(null);worker.shutdownNow();view.destroy();super.onDestroy();}
+    public void onBackPressed(){view.evaluateJavascript("back()",v->{if(!"true".equals(v))moveTaskToBack(true);});}
+    public void onRequestPermissionsResult(int r,String[] p,int[] g){scan();}
+    void scan(){
+        if(!loaded||isDestroyed())return;
+        int request=++generation;
+        if(checkSelfPermission(permission)!=0){
+            Player.songs=Collections.emptyList();view.evaluateJavascript("library([], 'permission')",null);return;
+        }
+        worker.execute(()->{
+            List<Player.Track> tracks=new ArrayList<>();JSONArray list=new JSONArray();
+            String where="(relative_path LIKE ? OR relative_path LIKE ?) AND is_pending=0";
+            try(Cursor c=getContentResolver().query(audio,new String[]{"_id","title","artist","album","relative_path","duration"},
+                where,new String[]{"Music/%","Download/%"},"title ASC")){
+                if(c==null)throw new IOException();
+                while(c.moveToNext()){
+                    if(!Paths.accepts(c.getString(4)))continue;
+                    long id=c.getLong(0);
+                    tracks.add(new Player.Track(id,c.getString(1),c.getString(2),ContentUris.withAppendedId(audio,id)));
+                    list.put(new JSONArray().put(id).put(c.getString(1)).put(c.getString(2)).put(c.getString(3)).put(c.getLong(5))
+                        .put(prefs.getLong("recent"+id,0)).put(prefs.getBoolean("fav"+id,false)));
+                }
+                String payload=list.toString();
+                main.post(()->{if(request==generation){Player.songs=tracks;view.evaluateJavascript("library("+payload+")",null);}});
+            }catch(Exception e){main.post(()->{if(request==generation)view.evaluateJavascript("library([], 'error')",null);});}
+        });
+    }
+    void state(){
+        if(!loaded||isDestroyed())return;
+        Player p=Player.live;
+        JSONArray a=new JSONArray().put(p!=null&&p.song!=null?p.song.id:-1).put(p!=null&&p.playing)
+            .put(p!=null&&p.ready?p.mp.getCurrentPosition():0).put(p!=null&&p.ready?p.mp.getDuration():0)
+            .put(Player.error).put(prefs.getBoolean("shuffle",false)).put(prefs.getBoolean("repeat",false));
+        Player.error="";view.evaluateJavascript("statusUpdate("+a+")",null);
+    }
+    public class Bridge {
+        @JavascriptInterface public boolean dark(){return prefs.getBoolean("dark",false);}
+        @JavascriptInterface public String insights(){
+            JSONArray days=new JSONArray(),ranks=new JSONArray();
+            LocalDate now=LocalDate.now();
+            for(int i=6;i>=0;i--)days.put(prefs.getLong("day"+now.minusDays(i),0));
+            for(Player.Track t:Player.songs)ranks.put(new JSONArray().put(t.id).put(prefs.getLong("time"+t.id,0)));
+            return new JSONArray().put(days).put(ranks).put(prefs.getLong("total",0)).toString();
+        }
+        @JavascriptInterface public void send(String cmd,long n){
+            main.post(()->{
+                if(isDestroyed())return;
+                Player p=Player.live;
+                switch(cmd){
+                    case "grant":requestPermissions(new String[]{permission},1);break;
+                    case "settings":startActivity(new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:"+getPackageName())));break;
+                    case "updates":Updates.check(Home.this);break;
+                    case "scan":scan();break;
+                    case "play":startForegroundService(new Intent(Home.this,Player.class).setAction("play").putExtra("id",n));break;
+                    case "seek":if(p!=null)p.seek((int)n);break;
+                    case "toggle":if(p!=null){if(p.playing)p.pause();else p.resumeMusic();}break;
+                    case "next":case "prev":if(p!=null)p.skip(cmd.equals("next")?1:-1);break;
+                    case "dark":case "repeat":case "shuffle":case "fav":
+                        String key=cmd.equals("fav")?"fav"+n:cmd;
+                        prefs.edit().putBoolean(key,!prefs.getBoolean(key,false)).apply();break;
+                }
+                state();
+            });
+        }
+    }
+}
