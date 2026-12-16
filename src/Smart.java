@@ -334,7 +334,7 @@ final class Smart {
    HttpURLConnection c=(HttpURLConnection)url.openConnection();
    try{
     c.setConnectTimeout(10000);c.setReadTimeout(15000);c.setInstanceFollowRedirects(false);
-    c.setRequestProperty("User-Agent","Groove/0.1.15 (https://github.com/xlrrr8/Groove)");
+    c.setRequestProperty("User-Agent","Groove/0.1.16 (https://github.com/xlrrr8/Groove)");
     if(post!=null){
      if(!"api.acoustid.org".equals(host))throw new IOException();
      c.setRequestProperty("Acoustid-App-Key",prefs.getString("client",""));

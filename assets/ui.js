@@ -408,7 +408,7 @@ function render(){
  }
  const t=current()
  let html=`<h1>${page}</h1>`
- if(page=='Settings')html+=btn('Smart',null,'pill','Smart metadata')+btn('Editor',null,'pill','Edit covers and song details')+'<h2>Music &amp; Download</h2><p>Indexed audio from both folders and their subfolders on internal storage.</p>'+btn('scan',null,'pill','Refresh library')+btn('settings',null,'pill','Android permissions')+'<h2>Groove 0.1.15</h2>'+btn('updates',null,'pill','Check for updates')
+ if(page=='Settings')html+=btn('Smart',null,'pill','Smart metadata')+btn('Editor',null,'pill','Edit covers and song details')+'<h2>Music &amp; Download</h2><p>Indexed audio from both folders and their subfolders on internal storage.</p>'+btn('scan',null,'pill','Refresh library')+btn('settings',null,'pill','Android permissions')+'<h2>Groove 0.1.16</h2>'+btn('updates',null,'pill','Check for updates')
  else if(page=='Insights'){
    const [days,ranks,total]=JSON.parse(Groove.insights())
    html+=weekChart(days)+`<h2>Top tracks</h2><p>All time · ${minutes(total)} min</p>`
@@ -570,7 +570,7 @@ document.addEventListener('click',e=>{
  if(k==='Smart'){identifyId=0;go('Smart');return}
  if(k==='edit'){openEditor(tracks.find(t=>t[0]==n));return}
  if(k==='picture'){cmd('picture',draft.id);return}
- if(k==='original'){draft.picture='original';drawEditor();return}
+ if(k==='original'){draft.whole=false;draft.picture='original';drawEditor();return}
  if(k==='save'){submitTags(false);return}
  if(k==='reset'){
   el.textContent='Tap again to restore this song';el.dataset.do='confirmReset';return
@@ -618,28 +618,38 @@ function drawEditor(){
  '<p class="note">Changes stay in Groove. Original files are untouched.</p>'+btn('save',null,'pill primary','Save changes')+btn('reset',null,'pill','Restore original details and cover')+'<p id="feedback" role="status"></p>'
  for(const key of ['title','artist','album']){
   const el=$('#'+key);el.value=draft[key]||''
-  el.oninput=()=>{draft[key]=el.value;if(key==='album'){draft.whole=false;scope()}}
+  el.oninput=()=>{draft[key]=el.value;if(key==='artist'){draft.whole=false;scope()}}
  }
  scope()
 }
-function albumIds(){
- const album=(draft.album||'').trim().toLowerCase()
- if(!album||album==='unknown'||album==='<unknown>')return [draft.id]
- return tracks.filter(t=>t[0]===draft.id||(t[3]||'').trim().toLowerCase()===album).map(t=>t[0])
+function artistKey(name){
+ return (name||'').trim().replace(/\s+/g,' ').normalize('NFC').toLowerCase()
+}
+function artistIds(){
+ const artist=artistKey(draft.artist)
+ if(!artist||['unknown','<unknown>','unknown artist','<unknown artist>'].includes(artist))return [draft.id]
+ return tracks.filter(t=>t[0]===draft.id||artistKey(t[2])===artist).map(t=>t[0])
 }
 function scope(){
- const ids=albumIds()
- $('#scope').innerHTML=draft.picture&&ids.length>1?'<label class="apply"><input type="checkbox" id="whole">Apply cover to all '+ids.length+' tracks with this album name</label>':''
- if($('#whole')){$('#whole').checked=draft.whole;$('#whole').onchange=e=>draft.whole=e.target.checked}
+ const count=artistIds().length-1
+ const slot=$('#scope')
+ slot.textContent=''
+ if(!draft.picture||!count){draft.whole=false;return}
+ slot.innerHTML='<label class="apply"><input type="checkbox" id="whole"><span></span></label>'
+ const action=draft.picture==='original'?'Restore original covers for':'Apply cover to'
+ slot.querySelector('span').textContent=action+' all songs by '+draft.artist.trim()+' ('+count+' other '+(count===1?'song':'songs')+')'
+ const box=$('#whole')
+ box.checked=draft.whole
+ box.onchange=()=>draft.whole=box.checked
 }
 function picked(id,token){
  if(page!=='Details'||draft.id!==id)return
  if(!token){$('#feedback').textContent='Could not load this image. Try a different one.';return}
- draft.picture=token;drawEditor()
+ draft.whole=false;draft.picture=token;drawEditor()
 }
 function submitTags(reset){
  if(!reset&&!(draft.title||'').trim()){$('#title').focus();$('#feedback').textContent='Enter a song title.';return}
- const form={...draft,reset,ids:draft.whole?albumIds():[draft.id]}
+ const form={...draft,reset,ids:!reset&&draft.picture&&draft.whole?artistIds():[draft.id]}
  main.querySelectorAll('button').forEach(b=>b.disabled=true)
  Groove.saveTags(draft.id,JSON.stringify(form))
 }

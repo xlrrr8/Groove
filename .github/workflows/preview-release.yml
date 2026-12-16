@@ -2,7 +2,7 @@ name: Publish signed Groove preview
 on:
   push:
     branches: [main]
-    paths: ['previews/Groove-0.1.15.apk']
+    paths: ['previews/Groove-0.1.16.apk']
   workflow_dispatch:
 permissions:
   contents: write
@@ -16,22 +16,22 @@ jobs:
           persist-credentials: false
       - name: Verify signed preview
         run: |
-          cp previews/Groove-0.1.15.apk Groove.apk
-          echo '105506bf719aa79baf1a9c29ded4a3febf039d246419853f74ad9c46f86ad560  Groove.apk' | sha256sum -c -
+          cp previews/Groove-0.1.16.apk Groove.apk
+          echo '0e137255c489ecc18014cad37d0104c38f6e938ebf8d99bf500db8c78a7da24e  Groove.apk' | sha256sum -c -
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs Groove.apk
       - name: Publish preview to the update feed
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create v0.1.15 Groove.apk --target "$GITHUB_SHA" \
-            --title 'Groove 0.1.15 · AudD song recognition' \
-            --notes 'Enable AudD in Settings → Smart metadata to recognize songs from audio. With your permission, Groove sends up to 10 seconds per song to AudD, including during enabled automatic scans. Groove limits use to 10 attempts daily. Strong matches update song details and available artwork in Groove. Review uncertain matches or undo changes. This release also adds optional iTunes text search and AcoustID key checks. Tested with sample audio and simulated controls. Physical phone testing is pending. Install Groove.apk over your existing signed preview.'
+          gh release create v0.1.16 Groove.apk --target "$GITHUB_SHA" \
+            --title 'Groove 0.1.16 · Apply covers by artist' \
+            --notes 'Choose a cover in the song editor and tick the checkbox to apply it across albums to songs by the same artist. Groove shows how many other songs will change. Changing the artist clears the checkbox. Other song details and original audio files stay untouched. Install Groove.apk over your current signed preview.'
       - name: Verify Android update feed
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           for attempt in {1..10}; do
-            if gh api "repos/$GITHUB_REPOSITORY/releases/latest" | jq -e --argjson size "$(stat -c%s Groove.apk)" '.tag_name == "v0.1.15" and any(.assets[]; .name == "Groove.apk" and .state == "uploaded" and .size == $size)'; then
+            if gh api "repos/$GITHUB_REPOSITORY/releases/latest" | jq -e --argjson size "$(stat -c%s Groove.apk)" '.tag_name == "v0.1.16" and any(.assets[]; .name == "Groove.apk" and .state == "uploaded" and .size == $size)'; then
               exit 0
             fi
             sleep 3
