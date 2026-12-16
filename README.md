@@ -1,12 +1,20 @@
 # Groove · Afterglow Sage
 
-A personal Android music player for Android 10 or later. Java handles media, storage and playback. A bundled WebView renders the Sage interface offline with Nunito. The only remote request is a manual GitHub release check.
+A personal Android music player for Android 10 or later. Java handles media, storage and playback. A bundled WebView renders the Sage interface offline with Nunito. Playback works offline. Update checks use GitHub. Smart metadata uses online services when you request a lookup or enable automatic identification.
 
 ## [Download the latest signed preview](https://github.com/xlrrr8/Groove/releases/latest/download/Groove.apk)
 
 Swipe left or right on the cover or mini player to change tracks. Swipe down on the cover to minimize Now Playing and keep listening. The player background uses colors from the cover, with Sage as the fallback.
 
 Open **Settings → Edit covers and song details** to edit a title, artist or album and choose artwork. You can apply a cover to every track with the same album name. Groove stores these edits privately on the device. Restoring the original details affects only the selected track. Clearing app data or uninstalling removes your edits.
+
+## Smart metadata and song options
+
+Long-press a song to play it next, manage the queue, edit or identify it, open its album or artist, see details or share the original file. Back retraces your steps and restores your search.
+
+Under **Settings → Smart metadata**, choose **Scan entire library** for existing songs. Turn on **Identify new songs** to check additions when Groove scans your library. Strong matches apply automatically during scans. Review uncertain suggestions before applying them. Manual changes have priority. Use **Undo changes** to remove automatic edits. The Wi-Fi only switch applies to metadata lookups and downloads.
+
+MusicBrainz receives search terms such as titles and artists or recording IDs. For files with missing tags, open **Audio fingerprinting** to register an application and enter your AcoustID application and user keys. Keys stay in private app settings and are sent to AcoustID with the locally generated fingerprint and duration. Groove downloads covers from the Cover Art Archive and Internet Archive. Identification never uploads the audio file. AcoustID free access is for noncommercial use. Chromaprint classifier credits and license are in assets/Chromaprint.txt.
 
 ## First launch
 

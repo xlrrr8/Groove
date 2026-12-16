@@ -19,6 +19,7 @@ import org.json.*;
 public class Home extends Activity {
     WebView view;
     Edits edits;
+    Smart smart;
     Handler main=new Handler(Looper.getMainLooper());
     ExecutorService worker=Executors.newSingleThreadExecutor();
     SharedPreferences prefs;
@@ -33,7 +34,7 @@ public class Home extends Activity {
     Runnable ticker=new Runnable(){public void run(){if(active){state();main.postDelayed(this,600);}}};
     protected void onCreate(Bundle b){
         super.onCreate(b);
-        edits=new Edits(this);
+        edits=new Edits(this);smart=new Smart(this);
         worker.execute(edits::clean);
         prefs=getSharedPreferences("groove",0);
         // Size the WebView itself to the usable window. WebView padding does
@@ -65,6 +66,8 @@ public class Home extends Activity {
                             long id=Long.parseLong(path.substring(5));
                             for(Player.Track t:Player.songs)if(t.id==id){
                                 WebResourceResponse custom=req.getUrl().getQueryParameter("original")!=null?null:edits.image(id,req.getUrl().getQueryParameter("draft")!=null);
+                                
+                                if(custom==null&&!edits.manual(id,"cover")&&req.getUrl().getQueryParameter("v")!=null)custom=smart.image(id);
                                 if(custom!=null)return custom;
                                 Bitmap art=getContentResolver().loadThumbnail(t.uri,new Size(600,600),null);
                                 ByteArrayOutputStream out=new ByteArrayOutputStream();
@@ -94,7 +97,7 @@ public class Home extends Activity {
         getContentResolver().registerContentObserver(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,true,watcher);
     }
     protected void onPause(){active=false;main.removeCallbacks(ticker);getContentResolver().unregisterContentObserver(watcher);super.onPause();}
-    protected void onDestroy(){generation++;main.removeCallbacksAndMessages(null);worker.shutdownNow();view.destroy();super.onDestroy();}
+    protected void onDestroy(){generation++;smart.destroy();main.removeCallbacksAndMessages(null);worker.shutdownNow();view.destroy();super.onDestroy();}
     @Override public void onBackPressed(){
         view.evaluateJavascript("back()",handled->{
             if("false".equals(handled) && !isFinishing() && !isDestroyed()){
@@ -113,21 +116,26 @@ public class Home extends Activity {
         worker.execute(()->{
             List<Player.Track> tracks=new ArrayList<>();JSONArray list=new JSONArray();
             String where="(relative_path LIKE ? OR relative_path LIKE ?) AND is_pending=0";
-            try(Cursor c=getContentResolver().query(audio,new String[]{"_id","title","artist","album","relative_path","duration"},
+            try(Cursor c=getContentResolver().query(audio,new String[]{"_id","title","artist","album","relative_path","duration","_display_name","_size","mime_type"},
                 where,new String[]{"Music/%","Download/%"},"title ASC")){
                 if(c==null)throw new IOException();
                 while(c.moveToNext()){
                     if(!Paths.accepts(c.getString(4)))continue;
                     long id=c.getLong(0);
-                    String title=edits.field(id,"title",c.getString(1));
-                    String artist=edits.field(id,"artist",c.getString(2));
-                    String album=edits.field(id,"album",c.getString(3));
+                    String title=edits.field(id,"title",smart.field(id,"title",c.getString(1)));
+                    String artist=edits.field(id,"artist",smart.field(id,"artist",c.getString(2)));
+                    String album=edits.field(id,"album",smart.field(id,"album",c.getString(3)));
                     tracks.add(new Player.Track(id,title,artist,ContentUris.withAppendedId(audio,id)));
                     list.put(new JSONArray().put(id).put(title).put(artist).put(album).put(c.getLong(5))
-                        .put(prefs.getLong("recent"+id,0)).put(prefs.getBoolean("fav"+id,false)).put(edits.cover(id)));
+                        .put(prefs.getLong("recent"+id,0)).put(prefs.getBoolean("fav"+id,false)).put(edits.field(id,"cover",smart.field(id,"cover","")))
+                        .put(c.getString(4)+c.getString(6)).put(c.getLong(7)).put(c.getString(8)));
                 }
                 String payload=list.toString();
-                main.post(()->{if(request==generation){Player.songs=tracks;if(Player.live!=null)Player.live.refreshTags();view.evaluateJavascript("library("+payload+")",null);}});
+                main.post(()->{if(request==generation){Player.songs=tracks;smart.library(list);
+                    Set<Long> ids=new HashSet<>();
+                    for(Player.Track t:tracks)ids.add(t.id);
+                    Player.upNext.retain(ids);
+                    if(Player.live!=null)Player.live.refreshTags();view.evaluateJavascript("library("+payload+")",null);}});
             }catch(Exception e){main.post(()->{if(request==generation)view.evaluateJavascript("library([], 'error')",null);});}
         });
     }
@@ -136,10 +144,29 @@ public class Home extends Activity {
         Player p=Player.live;
         JSONArray a=new JSONArray().put(p!=null&&p.song!=null?p.song.id:-1).put(p!=null&&p.playing)
             .put(p!=null?p.position():0).put(p!=null&&p.ready?p.mp.getDuration():0)
-            .put(Player.error).put(prefs.getBoolean("shuffle",false)).put(prefs.getBoolean("repeat",false));
+            .put(Player.error).put(prefs.getBoolean("shuffle",false)).put(prefs.getBoolean("repeat",false)).put(new JSONArray(Player.upNext.snapshot()));
         Player.error="";view.evaluateJavascript("statusUpdate("+a+")",null);
     }
+    private void shareSong(Player.Track track){
+        try{
+            Intent send=new Intent(Intent.ACTION_SEND).setType("audio/*")
+                .putExtra(Intent.EXTRA_STREAM,track.uri)
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            send.setClipData(ClipData.newRawUri("Audio",track.uri));
+            startActivity(Intent.createChooser(send,"Share original audio file"));
+        }catch(RuntimeException e){Player.error="Could not share this audio file.";}
+    }
     public class Bridge {
+        @JavascriptInterface public String smartState(){return smart.state();}
+        @JavascriptInterface public void smartAction(String op,long id,String value){
+            main.post(()->{
+                if(isDestroyed())return;
+                if("register".equals(op)||"account".equals(op)){
+                    try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("https://acoustid.org/"+("register".equals(op)?"new-application":"api-key"))));}
+                    catch(Exception ignored){Player.error="Open acoustid.org in your browser.";}
+                }else smart.action(op,id,value);
+            });
+        }
         @JavascriptInterface public void saveTags(long id,String raw){edits.save(id,raw);}
         @JavascriptInterface public boolean dark(){return prefs.getBoolean("dark",false);}
         @JavascriptInterface public String insights(){
@@ -154,6 +181,15 @@ public class Home extends Activity {
                 if(isDestroyed())return;
                 Player p=Player.live;
                 switch(cmd){
+                    case "hold":view.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);break;
+                    case "first":case "enqueue":case "unqueue":case "share":
+                        for(Player.Track track:Player.songs)if(track.id==n){
+                            if(cmd.equals("share"))shareSong(track);
+                            else if(cmd.equals("unqueue"))Player.upNext.remove(n);
+                            else Player.upNext.add(n,cmd.equals("first"));
+                            break;
+                        }
+                        break;
                     case "picture":edits.choose(n);break;
                     case "grant":requestPermissions(new String[]{permission},1);break;
                     case "settings":startActivity(new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:"+getPackageName())));break;

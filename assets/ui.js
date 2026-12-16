@@ -10,7 +10,7 @@ const paths={
  repeat:'M3 11V9q0-4 4-4h13l-3-3M20 5l-3 3M21 13v2q0 4-4 4H4l3-3M4 19l3 3',
  shuffle:'M2 5c10 0 9 14 19 14l-3-3M21 19l-3 3M2 19q5 0 7-4M14 9q2-4 7-4l-3-3M21 5l-3 3',
  back:'M4 8l8 8 8-8',more:'M4 12h1m6 0h1m6 0h1'}
-let page='Home',from='Home',dark=Groove.dark(),tracks=[],problem='',st=[-1,false,0,0,'',false,false],filter='',flash
+let page='Home',dark=Groove.dark(),tracks=[],problem='',st=[-1,false,0,0,'',false,false],filter='',flash
 const cmd=(k,n=0)=>Groove.send(k,n)
 const esc=v=>String(v??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
 function icon(k,fill=false){return `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${paths[k]}" fill="${fill||['play','pause','next','prev'].includes(k)?'currentColor':'none'}" stroke-width="${k=='more'?3.5:1.7}"/></svg>`}
@@ -22,7 +22,17 @@ const info=t=>`<div class="info"><b>${esc(t[1])}</b><small>${esc(t[2])}</small><
 const time=n=>Math.floor(n/60000)+':'+String(Math.floor(n/1000)%60).padStart(2,'0')
 const minutes=n=>n>0&&n<60000?'&lt;1':Math.floor(n/60000).toLocaleString()
 function rows(ts){return ts.map(t=>btn('song:'+t[0],null,'row',art(t)+info(t)+`<small>${time(t[4])}</small>`)).join('')||'<p>No tracks here yet.</p>'}
-function library(data,issue=''){tracks=data;problem=issue;if(page!='Search')render();else search()}
+function library(data,issue=''){
+ const offset=$('.tiles')?.scrollLeft||0,y=main.scrollTop
+ tracks=data
+ if(optionsSheet.open&&!data.some(t=>t[0]===optionId))closeOptions()
+ problem=issue
+ if(page==='Smart'&&$('.smart details[open]')&&$('#clientKey'))return
+ if(page==='Search'&&main.querySelector('input[type=search]'))search()
+ else render()
+ main.scrollTop=y
+ if(offset&&$('.tiles'))$('.tiles').scrollLeft=offset
+}
 const tabs=['Home','Search','Library','Insights']
 const reduced=matchMedia('(prefers-reduced-motion: reduce)')
 function motion(el,frames,duration=360,delay=0){
@@ -126,7 +136,7 @@ function animateWeek(){
  draw(start)
 }
 // Keep one artwork transition alive at a time, including during rapid swipes.
-let flight=null, pendingSkip=null, returnScroll=0
+let flight=null, pendingSkip=null
 function clearFlight(){
  if(!flight)return
  const {animation,ghost,dest}=flight
@@ -179,9 +189,9 @@ function stopEffects(){
 }
 window.addEventListener('resize',clearFlight)
 if(reduced.addEventListener)reduced.addEventListener('change',()=>{if(reduced.matches)stopEffects()})
-function enter(old,snapshot,carry){
+function enter(old,snapshot,carry,reverse){
  const a=tabs.indexOf(old),b=tabs.indexOf(page)
- const forward=a>=0&&b>=0?Math.sign(b-a):['Home','Editor','Settings'].includes(page)?-1:1
+ const forward=a>=0&&b>=0?Math.sign(b-a):reverse?-1:1
  if(page==='Player'){
   flyCover(snapshot,$('.cover'))
   if(!flight)motion($('.cover'),[{transform:'translateY(42px) scale(.9)',opacity:0},{transform:'none',opacity:1}],420)
@@ -197,23 +207,53 @@ function enter(old,snapshot,carry){
  motion($('nav .active svg'),[{transform:'scale(.86)'},{transform:'scale(1.11)',offset:.6},{transform:'none'}],310)
  if(page==='Insights')animateWeek()
 }
-function go(p,source=null,carry=0){
+// Store view state only. Playback, favorites and library data stay live.
+const trail=[]
+function remember(){
+ return {page,filter,period,dayOffset,editSearch,identifyId,
+  draft:page==='Details'?{...draft}:null,
+  query:main.querySelector('input[type=search]')?.value||'',
+  y:main.scrollTop,x:$('.tiles')?.scrollLeft||0}
+}
+function go(p,source=null,carry=0,collection=null,restore=null){
  finishSwipe()
  const old=page
- if(old===p){main.scrollTo({top:0,behavior:reduced.matches?'auto':'smooth'});return}
+ if(!restore&&old===p&&(!collection||collection.every((v,i)=>v===filter[i]))){
+  main.scrollTo({top:0,behavior:reduced.matches?'auto':'smooth'});return
+ }
  const snapshot=coverSnapshot(flight?.ghost||source||(old==='Player'?$('.cover'):p==='Player'?$('.mini img'):null))
  clearFlight()
- if(p==='Player'&&page!=='Queue'){from=page;returnScroll=main.scrollTop}
+ if(!restore){
+  trail.push(remember())
+  if(collection)filter=collection
+ }else{
+  filter=restore.filter
+  if(p==='Smart')identifyId=restore.identifyId
+  if(p==='Details')draft=restore.draft
+  if(p==='Editor')editSearch=restore.editSearch
+  if(p==='Insights'){period=restore.period;dayOffset=restore.dayOffset}
+ }
  if(main.getAnimations)main.getAnimations().forEach(a=>a.cancel())
  page=p;render()
- main.scrollTop=old==='Player'&&p===from?returnScroll:0
- enter(old,snapshot,carry)
+ if(restore&&p==='Search'&&main.querySelector('input[type=search]')){
+  main.querySelector('input[type=search]').value=restore.query
+  search()
+ }
+ main.scrollTop=restore?.y||0
+ if(restore?.x&&$('.tiles'))$('.tiles').scrollLeft=restore.x
+ enter(old,snapshot,carry,!!restore)
 }
 function skipTrack(direction){
  pendingSkip={direction,time:performance.now()}
  cmd(direction>0?'next':'prev')
 }
-function back(){if(page=='Home')return false;go(page=='Details'?'Editor':page=='Editor'?'Settings':page=='Player'?from:page=='Queue'?'Player':'Home');return true}
+function back(){
+ if(optionsSheet.open){closeOptions();return true}
+ const previous=trail.pop()
+ if(!previous)return false
+ go(previous.page,null,0,null,previous)
+ return true
+}
 const nav=document.createElement('nav')
 nav.setAttribute('aria-label','Main navigation')
 nav.innerHTML=tabs.map(k=>btn(k,k,'',k==='Insights'?'':'<span><b>'+k+'</b></span>')).join('')
@@ -303,7 +343,7 @@ function finishSwipe(e){
    const dy=e.clientY-s.y
    if(dy>Math.abs(dx)*1.35&&dy>=Math.min(84,Math.max(52,main.clientHeight*.13))){
     s.target.style.transform=origin
-    go(from==='Queue'?'Home':from);return
+    back();return
    }
   }else if(dist>Math.abs(e.clientY-s.y)&&(dist>=Math.min(88,s.width*.18)||flick)){
    if(s.song!==null){
@@ -353,12 +393,13 @@ function bar(){
 function header(){
  const tint=page==='Player'&&document.body.classList.contains('tinted')
  document.body.className=(dark?'dark ':'')+(page=='Player'?'player':'')+(tint?' tinted':'')
- $('header').innerHTML=(['Player','Details','Editor'].includes(page)?btn('back','back'):'')+'<strong>'+(page=='Player'?'':'Groove')+'</strong>'+btn('Settings','more')+btn('theme',dark?'sun':'moon')
+ $('header').innerHTML=(['Player','Details','Editor','Smart'].includes(page)?btn('back','back'):'')+'<strong>'+(page=='Player'?'':'Groove')+'</strong>'+btn('Settings','more')+btn('theme',dark?'sun':'moon')
 }
 function render(){
  main.classList.toggle("swipeable",tabs.includes(page))
  if(page!=='Player')document.body.classList.remove('tinted')
  header();bar()
+ if(page==='Smart'){drawSmart(JSON.parse(Groove.smartState()));return}
  if(page==='Details'){drawEditor();return}
  if(page==='Editor'){
   main.innerHTML='<h1>Edit music</h1><p>Select a song to edit its details or cover.</p><input type="search" aria-label="Find a song" placeholder="Song, artist or album"><section id="matches"></section>'
@@ -367,7 +408,7 @@ function render(){
  }
  const t=current()
  let html=`<h1>${page}</h1>`
- if(page=='Settings')html+=btn('Editor',null,'pill','Edit covers and song details')+'<h2>Music &amp; Download</h2><p>Indexed audio from both folders and their subfolders on internal storage.</p>'+btn('scan',null,'pill','Refresh library')+btn('settings',null,'pill','Android permissions')+'<h2>Groove 0.1.9</h2>'+btn('updates',null,'pill','Check for updates')
+ if(page=='Settings')html+=btn('Smart',null,'pill','Smart metadata')+btn('Editor',null,'pill','Edit covers and song details')+'<h2>Music &amp; Download</h2><p>Indexed audio from both folders and their subfolders on internal storage.</p>'+btn('scan',null,'pill','Refresh library')+btn('settings',null,'pill','Android permissions')+'<h2>Groove 0.1.12</h2>'+btn('updates',null,'pill','Check for updates')
  else if(page=='Insights'){
    const [days,ranks,total]=JSON.parse(Groove.insights())
    html+=weekChart(days)+`<h2>Top tracks</h2><p>All time · ${minutes(total)} min</p>`
@@ -386,7 +427,8 @@ function render(){
  else if(page=='Artists'||page=='Albums'){
    const col=page=='Artists'?2:3
    html+=[...new Set(tracks.map(t=>t[col]))].map(v=>btn('group:'+tracks.findIndex(t=>t[col]==v),null,'pill',esc(v||'Unknown'))).join('')
- }else if(page=='Collection')html+=rows(tracks.filter(t=>t[filter[0]]==filter[1]))
+ }else if(page=='Queue')html+=queueList()
+ else if(page=='Collection')html='<h1 class="collectionName">'+esc(filter[1]||'Unknown')+'</h1>'+rows(tracks.filter(t=>t[filter[0]]==filter[1]))
  else html+=rows(page=='Favorites'?tracks.filter(t=>t[6]):tracks)
  main.innerHTML=html
  mountSeek()
@@ -482,6 +524,7 @@ function mountSeek(){
 function statusUpdate(a){
  const before=st, switched=st[0]!==a[0], changed=[0,1,3,5,6].some(i=>st[i]!=a[i])
  st=a
+ if(page==='Queue'&&(switched||JSON.stringify(before[7])!==JSON.stringify(a[7])))render()
  syncedAt=performance.now()
  if(a[4]){clearTimeout(flash);$('aside').hidden=false;$('aside').textContent=a[4];flash=setTimeout(()=>$('aside').hidden=true,3500)}
  if(switched){
@@ -523,6 +566,8 @@ document.addEventListener('click',e=>{
  }
  const el=e.target.closest('button');if(!el)return
  const [k,n]=el.dataset.do.split(':')
+ if(k.startsWith('smart')){smartClick(k.slice(5),n,el);return}
+ if(k==='Smart'){identifyId=0;go('Smart');return}
  if(k==='edit'){openEditor(tracks.find(t=>t[0]==n));return}
  if(k==='picture'){cmd('picture',draft.id);return}
  if(k==='original'){draft.picture='original';drawEditor();return}
@@ -539,11 +584,11 @@ document.addEventListener('click',e=>{
  if(k==='day'){chooseDay(document.querySelectorAll('.chart circle').length-1-dayOffset+Number(n));return}
  if(k=='theme'){dark=!dark;cmd('dark');header();motion($('[data-do=theme] svg'),[{transform:'rotate(-100deg) scale(.6)'},{transform:'none'}],430)}
  else if(k=='back')back()
- else if(k=='group'){const i=page=='Artists'?2:3;filter=[i,tracks[n][i]];go('Collection')}
+ else if(k=='group'){const i=page=='Artists'?2:3;go('Collection',null,0,[i,tracks[n][i]])}
  else if(k=='song'||k=='mix'){
    const t=k=='song'?tracks.find(t=>t[0]==n):tracks[Math.floor(Math.random()*tracks.length)]
    if(k=='mix'&&!st[5])cmd('shuffle')
-   t[5]=Date.now();cmd('play',t[0]);st=[t[0],false,0,t[4],'',st[5],st[6]];go('Player',el.querySelector('img'))
+   t[5]=Date.now();cmd('play',t[0]);st=[t[0],false,0,t[4],'',st[5],st[6],queueIds().filter(v=>v!==t[0])];go('Player',el.querySelector('img'))
  }else if(k==='next'||k==='prev')skipTrack(k==='next'?1:-1)
  else if(k=='fav'){let t=current();t[6]=!t[6];cmd('fav',t[0]);el.classList.toggle('on',t[6]);el.innerHTML=icon('heart',t[6]);motion($('[data-do=fav] svg'),[{transform:'scale(.75)'},{transform:'scale(1.32)'},{transform:'none'}],350)}
  else if(k=='scan'){go('Home');cmd(k)}
@@ -601,7 +646,7 @@ function submitTags(reset){
 function saved(id,ok){
  if(page!=='Details'||draft.id!==id)return
  if(!ok){drawEditor();$('#feedback').textContent='Unable to save. Check storage and try again.';return}
- editSearch='';go('Editor')
+ back()
  const toast=$('aside');toast.hidden=false;toast.textContent='Saved in Groove'
  clearTimeout(flash);flash=setTimeout(()=>toast.hidden=true,2000)
 }
@@ -636,3 +681,183 @@ function shadeCover(img){
  }catch(e){document.body.classList.remove('tinted')}
 }
 document.addEventListener('load',e=>{if(e.target.tagName==='IMG')shadeCover(e.target)},true)
+
+// One delegated long press recognizer for all song surfaces.
+const optionsSheet=document.createElement('dialog')
+optionsSheet.id='songOptions'
+optionsSheet.setAttribute('aria-label','Song options')
+document.body.append(optionsSheet)
+Object.assign(paths,{
+ pencil:'M4 16L16 4a2.8 2.8 0 0 1 4 4L8 20l-5 1zM14 6l4 4',
+ first:'M4 4H20M4 9H14M4 14H10M14 12V21L21 16.5Z',
+ enqueue:'M3 5H21M3 10H13M3 15H9M17 13V21M13 17H21',
+ unqueue:'M3 5H21M3 10H13M3 15H9M13 17H21',
+ album:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
+ artist:'M16 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0M4 21q0-8 8-8t8 8',
+ share:'M12 15V2M7 7l5-5 5 5M6 10H4v11h16V10h-2',
+ details:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M12 11v6M12 7v.5',
+ close:'M6 6l12 12M6 18L18 6'
+})
+let hold=null,swallow=false,optionId=null
+function heldTrack(el){
+ const row=el.closest('[data-do^="song:"],[data-do^="edit:"]')
+ if(row)return tracks.find(t=>t[0]===Number(row.dataset.do.split(':')[1]))
+ if(el.closest('.mini img,.mini .info,.sleeve,.controls .info'))return current()
+}
+function cancelHold(){if(hold)clearTimeout(hold.timer);hold=null}
+function queueIds(){return st[7]||[]}
+function queueList(){
+ const byId=new Map(tracks.map(t=>[t[0],t]))
+ const entries=queueIds().map(id=>byId.get(id)).filter(Boolean)
+ return (current()?'<h2>Now playing</h2>'+rows([current()]):'')+
+ '<h2>Up next</h2>'+(entries.length?rows(entries):'<p>Hold a song to add it here.</p>')+
+ '<h2>Library</h2>'+rows(tracks.filter(t=>!queueIds().includes(t[0])&&t!==current()))
+}
+function closeOptions(){
+ if(!optionsSheet.open)return
+ optionsSheet.close()
+ optionId=null
+}
+function option(action,key,name,filled=false){
+ return '<button data-option="'+action+'">'+icon(key,filled)+'<span>'+name+'</span></button>'
+}
+function showOptions(t,details=false){
+ cancelHold()
+ if(!t)return
+ optionId=t[0]
+ const queued=queueIds().includes(optionId)
+ const title='<div class="songHead">'+art(t)+info(t)+'<button data-option="close" aria-label="Close">'+icon('close')+'</button></div>'
+ let html=''
+ if(details){
+  const labels=[['Title',t[1]],['Artist',t[2]],['Album',t[3]],['Duration',time(t[4])],['File',t[8]],['Size',t[9]?(t[9]/1048576).toFixed(2)+' MB':''],['Format',t[10]]]
+  html='<dl>'+labels.map(([k,v])=>'<dt>'+k+'</dt><dd>'+esc(v||'Unknown')+'</dd>').join('')+'</dl>'+option('options','back','Back to options')
+ }else{
+  html=option('listen','play','Play now')+option('first','first','Play next')+
+    (queued?option('unqueue','unqueue','Remove from queue'):option('enqueue','enqueue','Add to queue'))+
+    option('favorite','heart',t[6]?'Remove from favorites':'Add to favorites',t[6])+
+    option('editSong','pencil','Edit song')+option('identify','Search','Identify song')+option('album','album','Go to album')+option('artist','artist','Go to artist')+
+    option('share','share','Share audio file')+option('details','details','Song details')
+ }
+ optionsSheet.innerHTML='<div class="sheetBody">'+title+html+'</div>'
+ if(!optionsSheet.open){
+  if(document.activeElement?.tagName==='INPUT')document.activeElement.blur()
+  optionsSheet.showModal()
+  motion(optionsSheet,[{transform:'translateY(100%)',opacity:.45},{transform:'none',opacity:1}],310)
+ }
+ optionsSheet.scrollTop=0
+}
+function fireHold(){
+ const h=hold
+ if(!h||!h.el.isConnected||h.page!==page||swipe?.locked||heldTrack(h.el)?.[0]!==h.id){cancelHold();return}
+ const t=heldTrack(h.el)
+ swipe=null;swallow=true
+ cmd('hold');showOptions(t)
+}
+document.addEventListener('pointerdown',e=>{
+ cancelHold()
+ swallow=false
+ if(optionsSheet.open||!e.isPrimary||e.button!==0)return
+ const t=heldTrack(e.target)
+ if(t)hold={el:e.target,id:t[0],page,x:e.clientX,y:e.clientY,pointer:e.pointerId,timer:setTimeout(fireHold,480)}
+},true)
+document.addEventListener('pointermove',e=>{
+ if(hold&&(e.pointerId!==hold.pointer||Math.hypot(e.clientX-hold.x,e.clientY-hold.y)>9))cancelHold()
+},true)
+for(const event of ['pointerup','pointercancel','scroll'])document.addEventListener(event,cancelHold,true)
+window.addEventListener('blur',cancelHold)
+document.addEventListener('contextmenu',e=>{
+ const t=heldTrack(e.target)
+ if(!t)return
+ e.preventDefault()
+ if(hold&&!swipe?.locked)fireHold()
+ else if(!optionsSheet.open&&!swipe?.locked&&(e.button===2||e.pointerType==='mouse'))showOptions(t)
+})
+document.addEventListener('keydown',e=>{
+ if(e.key==='ContextMenu'||e.shiftKey&&e.key==='F10'){
+  const t=heldTrack(e.target)
+  if(t){e.preventDefault();showOptions(t)}
+ }
+})
+document.addEventListener('click',e=>{
+ if(swallow&&e.detail){swallow=false;e.preventDefault();e.stopImmediatePropagation()}
+},true)
+optionsSheet.addEventListener('cancel',e=>{e.preventDefault();closeOptions()})
+function notifyAction(message){
+ const toast=$('aside');toast.hidden=false;toast.textContent=message
+ clearTimeout(flash);flash=setTimeout(()=>toast.hidden=true,1600)
+}
+optionsSheet.addEventListener('click',e=>{
+ e.stopPropagation()
+ if(e.target===optionsSheet){closeOptions();return}
+ const action=e.target.closest('[data-option]')?.dataset.option
+ if(!action)return
+ const t=tracks.find(t=>t[0]===optionId)
+ if(action==='close'||!t){closeOptions();return}
+ if(action==='details'||action==='options'){showOptions(t,action==='details');return}
+ closeOptions()
+ const id=t[0]
+ if(action==='identify'){identifyId=id;go('Smart');return}
+ if(action==='editSong'){openEditor(t);return}
+ if(action==='listen'){
+  t[5]=Date.now();cmd('play',id)
+  st=[id,false,0,t[4],'',st[5],st[6],queueIds().filter(v=>v!==id)]
+  if(page==='Player')render();else go('Player')
+ }else if(action==='favorite'){
+  t[6]=!t[6];cmd('fav',id)
+  if(page==='Favorites'||page==='Player')render()
+  notifyAction(t[6]?'Added to favorites':'Removed from favorites')
+ }else if(action==='album'||action==='artist'){
+  const col=action==='artist'?2:3
+  go('Collection',null,0,[col,t[col]])
+ }else if(action==='share')cmd('share',id)
+ else{
+  cmd(action,id)
+  notifyAction(action==='first'?'Playing next':action==='enqueue'?'Added to queue':'Removed from queue')
+ }
+})
+
+let identifyId=0
+function smartProgress(message){
+ if(page==='Smart'&&$('#smartStatus'))$('#smartStatus').textContent=message
+}
+function smartUpdate(state){
+ if(page!=='Smart')return
+ const y=main.scrollTop
+ drawSmart(state)
+ main.scrollTop=y
+}
+function drawSmart(s){
+ const selected=tracks.find(t=>t[0]===identifyId)
+ const byId=new Map(tracks.map(t=>[t[0],t]))
+ const pending=(s.pending||[]).filter(m=>byId.has(m.id)).sort((a,b)=>Number(b.id===identifyId)-Number(a.id===identifyId))
+ const done=(s.done||[]).filter(id=>byId.has(id))
+ const act=(op,label,id=0,primary=false)=>btn('smart'+op+':'+id,null,'pill'+(primary?' primary':''),label)
+ const toggle=(op,label)=>act(op,label+'<span class="switch '+(s[op]?'on':'')+'">'+(s[op]?'On':'Off')+'</span>')
+ const card=t=>'<div class="smartTrack">'+art(t)+info(t)+'</div>'
+ const keyInput=(id,label,set)=>'<label class="field">'+label+'<input type="password" autocomplete="off" spellcheck="false" maxlength="128" id="'+id+'" placeholder="'+(set?'Saved on this device':'Paste key')+'"></label>'
+ main.innerHTML='<div class="smart"><h1>Smart metadata</h1>'+
+ '<p>'+(s.key?'Fingerprint lookup with AcoustID':'Title and artist lookup with MusicBrainz')+'</p>'+
+ '<section class="smartPanel">'+(selected?card(selected):'<b>'+tracks.length+' songs in Groove</b>')+
+ '<p id="smartStatus" role="status">'+esc(s.status)+'</p>'+
+ (s.running?act('stop','Stop scan'):selected?act('one','Find a match',identifyId,true):act('all','Scan entire library',0,true))+
+ '</section><p class="note">MusicBrainz receives song titles and artists or recording IDs. With keys, AcoustID receives a fingerprint and duration. Audio stays on your phone. Covers come from the Cover Art Archive.</p>'+
+ (pending.length?'<h2>Review matches · '+pending.length+'</h2>'+pending.map(m=>'<section class="smartPanel">'+card(byId.get(m.id))+
+ '<p>'+(m.audio?'Fingerprint':'Title search')+' · '+(m.sure?'Strong match':'Check this match')+'</p><b>'+esc(m.title)+'</b><p>'+esc([m.artist,m.album].filter(Boolean).join(' · '))+'</p>'+
+ (s.running?'':'<div class="smartActions">'+act('apply','Apply',m.id,true)+act('skip','Dismiss',m.id)+'</div>')+'</section>').join(''):'')+
+ '<h2>Automatic updates</h2>'+toggle('auto','Identify new songs')+toggle('covers','Fetch album covers')+toggle('wifi','Wi-Fi only')+
+ '<p class="note">New songs are checked when Groove scans Music and Download. Library scans apply strong matches and save uncertain ones for review. Manual edits take priority. Files stay unchanged.</p>'+
+ '<details><summary>Audio fingerprinting'+(s.key?' · Configured':' · Set up')+'</summary>'+
+ '<p>For unknown files, register Groove with AcoustID and enter both keys. Leave saved fields blank to keep them.</p>'+
+ act('register','Register an application ↗')+act('account','Get your user key ↗')+
+ keyInput('clientKey','Application key',s.key)+keyInput('userKey','User key',s.user)+act('keys','Save keys',0,true)+
+ (s.key||s.user?act('clear','Remove saved keys'):'')+'</details>'+
+ (done.length?'<details><summary>Undo changes · '+done.length+'</summary>'+done.map(id=>card(byId.get(id))+act('undo','Undo automatic changes',id)).join('')+'</details>':'')+'</div>'
+}
+function smartClick(op,id,el){
+ if(op==='all'||op==='undo'||op==='clear'){
+  if(!el.dataset.confirm){el.dataset.confirm='yes';el.textContent=op==='all'?'Tap again to apply strong matches':'Tap again to confirm';return}
+ }
+ const value=op==='keys'?$('#clientKey').value.trim()+':'+$('#userKey').value.trim():''
+ Groove.smartAction(op,Number(id),value)
+ if(['one','all','keys','clear','apply','undo'].includes(op))main.scrollTop=0
+}

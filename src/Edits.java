@@ -23,6 +23,7 @@ final class Edits {
     String field(long id,String key,String original){
         return data.getString(key+id,original==null?"":original);
     }
+    boolean manual(long id,String key){return data.contains(key+id);}
     String cover(long id){return field(id,"cover","");}
 
     WebResourceResponse image(long id,boolean draft) throws IOException {
@@ -98,12 +99,12 @@ final class Edits {
                         for(int i=0;i<ids.length();i++){
                             long target=ids.getLong(i);
                             if(!known.contains(target))continue;
-                            if(remove)edit.remove("cover"+target);else edit.putString("cover"+target,token);
+                            if(remove)edit.putString("cover"+target,"");else edit.putString("cover"+target,token);
                         }
                     }
                 }
                 ok=edit.commit();
-                if(ok){pending="";clean();}
+                if(ok){if(form.optBoolean("reset"))home.smart.forget(id);pending="";clean();}
             }catch(Exception ignored){}
             final boolean saved=ok;
             home.main.post(()->{

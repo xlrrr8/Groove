@@ -16,6 +16,7 @@ public class Player extends Service {
     }
     static volatile List<Track> songs=Collections.emptyList();
     static Player live;
+    static final UpNext upNext=new UpNext();
     static String error="";
     Track song;
     MediaSession session;
@@ -55,7 +56,7 @@ public class Player extends Service {
         String cmd=i.getAction();
         if("play".equals(cmd)){
             long id=i.getLongExtra("id",-1);
-            for(Track t:songs)if(t.id==id){load(t);return START_NOT_STICKY;}
+            for(Track t:songs)if(t.id==id){upNext.remove(id);load(t);return START_NOT_STICKY;}
             stopSelf();
         }else if("toggle".equals(cmd)){if(playing)pause();else resumeMusic();}
         else skip("prev".equals(cmd)?-1:1);
@@ -132,6 +133,12 @@ public class Player extends Service {
         List<Track> q=songs;
         int n=q.size(),i=0;
         if(n==0){stopSelf();return;}
+        if(step>0){
+            Long id;
+            while((id=upNext.take())!=null){
+                for(Track t:q)if(t.id==id.longValue()){load(t);return;}
+            }
+        }
         for(int k=0;k<n;k++)if(q.get(k).id==song.id)i=k;
         if(n>1&&step>0&&stats.getBoolean("shuffle",false))step=1+new Random().nextInt(n-1);
         load(q.get((i+n+step)%n));
