@@ -2,7 +2,7 @@ name: Publish signed Groove preview
 on:
   push:
     branches: [main]
-    paths: ['previews/Groove-0.1.8.apk']
+    paths: ['previews/Groove-0.1.9.apk']
   workflow_dispatch:
 permissions:
   contents: write
@@ -16,22 +16,22 @@ jobs:
           persist-credentials: false
       - name: Verify signed preview
         run: |
-          cp previews/Groove-0.1.8.apk Groove.apk
-          echo '3c2659e3054e2935ca24d13bc0761f4ddc8fbe825ddde6f56e97e9ddb88f4800  Groove.apk' | sha256sum -c -
+          cp previews/Groove-0.1.9.apk Groove.apk
+          echo 'da9d1db0f6c4558c3a7a45925194355a8694963bb4ea8c58fc2c777af15564c8  Groove.apk' | sha256sum -c -
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs Groove.apk
       - name: Publish preview to the update feed
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create v0.1.8 Groove.apk --target "$GITHUB_SHA" \
-            --title 'Groove 0.1.8 · Android preview' \
-            --notes 'Swipe left or right to change tracks and down on the artwork to minimize Now Playing. The background adapts to your cover art. Open Settings → Edit covers and song details to customize titles, artists, albums and artwork in Groove. Original files stay untouched. Install Groove.apk over the previous signed preview.'
+          gh release create v0.1.9 Groove.apk --target "$GITHUB_SHA" \
+            --title 'Groove 0.1.9 · Motion update' \
+            --notes 'The mini player expands into Now Playing. Artwork and titles slide in the direction you swipe, and background colors blend between tracks. This update also smooths tab changes and playback controls and respects reduced motion. Install Groove.apk over your existing signed preview.'
       - name: Verify Android update feed
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           for attempt in {1..10}; do
-            if gh api "repos/$GITHUB_REPOSITORY/releases/latest" | jq -e --argjson size "$(stat -c%s Groove.apk)" '.tag_name == "v0.1.8" and any(.assets[]; .name == "Groove.apk" and .state == "uploaded" and .size == $size)'; then
+            if gh api "repos/$GITHUB_REPOSITORY/releases/latest" | jq -e --argjson size "$(stat -c%s Groove.apk)" '.tag_name == "v0.1.9" and any(.assets[]; .name == "Groove.apk" and .state == "uploaded" and .size == $size)'; then
               exit 0
             fi
             sleep 3

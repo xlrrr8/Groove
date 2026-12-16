@@ -180,3 +180,13 @@ main.swipeable,.deck,.mini{touch-action:pan-y pinch-zoom}
 .apply input{width:22px;height:22px;flex:none;accent-color:var(--accent)}
 .pill.primary{color:var(--bg);background:var(--accent)}
 .note,#feedback{font-size:14px;line-height:1.45;margin:12px 0}
+
+/* Overlays never intercept player controls or accessibility focus. */
+.art-flight,.old-tint{position:fixed;pointer-events:none}
+.art-flight{z-index:8;transform-origin:0 0;border-radius:6%;object-fit:cover}
+body{isolation:isolate}
+.old-tint{inset:0;z-index:-1}
+@media(prefers-reduced-motion:reduce){
+ .art-flight,.old-tint{display:none}
+ *,*::before,*::after{transition-duration:0s!important;animation-duration:0s!important}
+}
