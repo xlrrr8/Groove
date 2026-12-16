@@ -161,8 +161,8 @@ public class Home extends Activity {
         @JavascriptInterface public void smartAction(String op,long id,String value){
             main.post(()->{
                 if(isDestroyed())return;
-                if("register".equals(op)||"account".equals(op)){
-                    try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("https://acoustid.org/"+("register".equals(op)?"new-application":"api-key"))));}
+                if("register".equals(op)||"account".equals(op)||"applications".equals(op)){
+                    try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("https://acoustid.org/"+("register".equals(op)?"new-application":"applications".equals(op)?"my-applications":"api-key"))));}
                     catch(Exception ignored){Player.error="Open acoustid.org in your browser.";}
                 }else smart.action(op,id,value);
             });

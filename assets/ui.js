@@ -408,7 +408,7 @@ function render(){
  }
  const t=current()
  let html=`<h1>${page}</h1>`
- if(page=='Settings')html+=btn('Smart',null,'pill','Smart metadata')+btn('Editor',null,'pill','Edit covers and song details')+'<h2>Music &amp; Download</h2><p>Indexed audio from both folders and their subfolders on internal storage.</p>'+btn('scan',null,'pill','Refresh library')+btn('settings',null,'pill','Android permissions')+'<h2>Groove 0.1.12</h2>'+btn('updates',null,'pill','Check for updates')
+ if(page=='Settings')html+=btn('Smart',null,'pill','Smart metadata')+btn('Editor',null,'pill','Edit covers and song details')+'<h2>Music &amp; Download</h2><p>Indexed audio from both folders and their subfolders on internal storage.</p>'+btn('scan',null,'pill','Refresh library')+btn('settings',null,'pill','Android permissions')+'<h2>Groove 0.1.15</h2>'+btn('updates',null,'pill','Check for updates')
  else if(page=='Insights'){
    const [days,ranks,total]=JSON.parse(Groove.insights())
    html+=weekChart(days)+`<h2>Top tracks</h2><p>All time · ${minutes(total)} min</p>`
@@ -822,8 +822,9 @@ function smartProgress(message){
 }
 function smartUpdate(state){
  if(page!=='Smart')return
- const y=main.scrollTop
+ const y=main.scrollTop,hint=$('#songHint')?.value
  drawSmart(state)
+ if(hint&&$('#songHint'))$('#songHint').value=hint
  main.scrollTop=y
 }
 function drawSmart(s){
@@ -836,28 +837,44 @@ function drawSmart(s){
  const card=t=>'<div class="smartTrack">'+art(t)+info(t)+'</div>'
  const keyInput=(id,label,set)=>'<label class="field">'+label+'<input type="password" autocomplete="off" spellcheck="false" maxlength="128" id="'+id+'" placeholder="'+(set?'Saved on this device':'Paste key')+'"></label>'
  main.innerHTML='<div class="smart"><h1>Smart metadata</h1>'+
- '<p>'+(s.key?'Fingerprint lookup with AcoustID':'Title and artist lookup with MusicBrainz')+'</p>'+
+ '<p>'+(s.key?'Fingerprint lookup with AcoustID':'No keys required for title and artist searches')+'</p>'+
  '<section class="smartPanel">'+(selected?card(selected):'<b>'+tracks.length+' songs in Groove</b>')+
  '<p id="smartStatus" role="status">'+esc(s.status)+'</p>'+
- (s.running?act('stop','Stop scan'):selected?act('one','Find a match',identifyId,true):act('all','Scan entire library',0,true))+
- '</section><p class="note">MusicBrainz receives song titles and artists or recording IDs. With keys, AcoustID receives a fingerprint and duration. Audio stays on your phone. Covers come from the Cover Art Archive.</p>'+
+ (!s.running&&(s.key||s.user)?act('verify','Check saved keys'):'')+
+ (selected&&!s.running?'<label class="field">Optional search<input id="songHint" type="text" maxlength="180" placeholder="Artist – Song title"></label>':'')+
+ (selected&&s.audd&&!s.running?act('listen','Recognize from audio',identifyId,true):'')+
+ toggle('fallback','Try iTunes if search fails')+
+ '<p class="note">When enabled, iTunes receives title and artist searches if MusicBrainz is unavailable or finds no match. Suggestions are text only and require approval.</p>'+
+ (s.running?act('stop','Stop scan'):selected?act('one','Find a match',identifyId,!s.audd):act('all','Scan entire library',0,true))+
+ '</section><section class="smartPanel audioPanel"><b>AudD song recognition</b><p class="note">If a search needs help, Groove can send up to 10 seconds of each song to AudD. This includes automatic scans when enabled. Strong matches update details and available covers. You can undo them below.</p>'+
+ '<p>'+ (s.personal?'Personal token':'Test access')+' · '+(s.auddUsed||0)+' of 10 requests used today</p>'+
+ (s.running?'':s.audd?act('disableAudio','Turn off AudD uploads'):act('enableAudio','Enable AudD recognition',0,true))+
+ '<p class="note">Test access needs no account. Service limits may vary. Groove caps usage at 10 attempts daily.</p></section>'+
+ '<p class="note">MusicBrainz receives song titles and artists or recording IDs. With keys, AcoustID receives a fingerprint and duration. Only AudD receives audio clips when enabled. Cover downloads use the Cover Art Archive or Deezer.</p>'+
  (pending.length?'<h2>Review matches · '+pending.length+'</h2>'+pending.map(m=>'<section class="smartPanel">'+card(byId.get(m.id))+
- '<p>'+(m.audio?'Fingerprint':'Title search')+' · '+(m.sure?'Strong match':'Check this match')+'</p><b>'+esc(m.title)+'</b><p>'+esc([m.artist,m.album].filter(Boolean).join(' · '))+'</p>'+
+ '<p>'+(m.audd?'AudD':m.audio?'Fingerprint':m.itunes?'iTunes · Text only':'Title search')+' · '+(m.sure?'Strong match':'Check this match')+'</p><b>'+esc(m.title)+'</b><p>'+esc([m.artist,m.album].filter(Boolean).join(' · '))+'</p>'+
  (s.running?'':'<div class="smartActions">'+act('apply','Apply',m.id,true)+act('skip','Dismiss',m.id)+'</div>')+'</section>').join(''):'')+
  '<h2>Automatic updates</h2>'+toggle('auto','Identify new songs')+toggle('covers','Fetch album covers')+toggle('wifi','Wi-Fi only')+
  '<p class="note">New songs are checked when Groove scans Music and Download. Library scans apply strong matches and save uncertain ones for review. Manual edits take priority. Files stay unchanged.</p>'+
- '<details><summary>Audio fingerprinting'+(s.key?' · Configured':' · Set up')+'</summary>'+
- '<p>For unknown files, register Groove with AcoustID and enter both keys. Leave saved fields blank to keep them.</p>'+
- act('register','Register an application ↗')+act('account','Get your user key ↗')+
- keyInput('clientKey','Application key',s.key)+keyInput('userKey','User key',s.user)+act('keys','Save keys',0,true)+
+ '<details><summary>Audio fingerprinting'+(s.key&&s.user?' · Keys saved':' · Set up')+'</summary>'+
+ '<p>Use this if a file has no useful title. Groove makes a fingerprint from the sound on your phone. You can skip setup for title searches.</p>'+
+ '<p>1. Sign in to AcoustID. Copy the API key beside Groove in Your Applications. Register Groove only if it is missing.</p>'+
+ act('applications','Find Groove in Your Applications ↗')+act('register','Register an application ↗')+
+ keyInput('clientKey','Application key',s.key)+'<p>2. Open your user key page with the same account and copy your personal key.</p>'+act('account','Get your user key ↗')+
+ '<p>3. Paste the user key below and tap Save keys. Keep both private. You can leave saved fields blank.</p>'+
+ keyInput('userKey','User key',s.user)+act('keys','Save keys',0,true)+
  (s.key||s.user?act('clear','Remove saved keys'):'')+'</details>'+
+ '<details><summary>AudD token · Optional</summary><p>Use your own token if test access runs out. Requests may incur charges on your plan. The local daily cap still applies.</p>'+
+ keyInput('auddKey','AudD token',s.personal)+act('saveAudD','Save AudD token')+(s.personal?act('removeAudD','Remove AudD token'):'')+'</details>'+
  (done.length?'<details><summary>Undo changes · '+done.length+'</summary>'+done.map(id=>card(byId.get(id))+act('undo','Undo automatic changes',id)).join('')+'</details>':'')+'</div>'
 }
 function smartClick(op,id,el){
+ if(op==='enableAudio'&&!el.dataset.confirm){el.dataset.confirm='yes';el.textContent='Allow sending 10-second clips to AudD';return}
+ if(op==='verify'&&($('#userKey')?.value||$('#clientKey')?.value)){notifyAction('Tap Save keys first.');return}
  if(op==='all'||op==='undo'||op==='clear'){
   if(!el.dataset.confirm){el.dataset.confirm='yes';el.textContent=op==='all'?'Tap again to apply strong matches':'Tap again to confirm';return}
  }
- const value=op==='keys'?$('#clientKey').value.trim()+':'+$('#userKey').value.trim():''
+ const value=op==='saveAudD'?$('#auddKey').value.trim():op==='one'?($('#songHint')?.value||''):op==='keys'?$('#clientKey').value.trim()+':'+$('#userKey').value.trim():''
  Groove.smartAction(op,Number(id),value)
- if(['one','all','keys','clear','apply','undo'].includes(op))main.scrollTop=0
+ if(['one','listen','all','keys','verify','clear','apply','undo','saveAudD','removeAudD','enableAudio'].includes(op))main.scrollTop=0
 }

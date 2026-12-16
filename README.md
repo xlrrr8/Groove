@@ -14,7 +14,13 @@ Long-press a song to play it next, manage the queue, edit or identify it, open i
 
 Under **Settings → Smart metadata**, choose **Scan entire library** for existing songs. Turn on **Identify new songs** to check additions when Groove scans your library. Strong matches apply automatically during scans. Review uncertain suggestions before applying them. Manual changes have priority. Use **Undo changes** to remove automatic edits. The Wi-Fi only switch applies to metadata lookups and downloads.
 
-MusicBrainz receives search terms such as titles and artists or recording IDs. For files with missing tags, open **Audio fingerprinting** to register an application and enter your AcoustID application and user keys. Keys stay in private app settings and are sent to AcoustID with the locally generated fingerprint and duration. Groove downloads covers from the Cover Art Archive and Internet Archive. Identification never uploads the audio file. AcoustID free access is for noncommercial use. Chromaprint classifier credits and license are in assets/Chromaprint.txt.
+MusicBrainz receives search terms such as titles and artists or recording IDs. For files with missing tags, open **Audio fingerprinting** to register an application and enter your AcoustID application and user keys. Keys stay in private app settings and are sent to AcoustID with the locally generated fingerprint and duration. Groove downloads artwork from the Cover Art Archive, Internet Archive or Deezer. Optional iTunes fallback sends title and artist searches to Apple for text suggestions. Use **Check saved keys** to check AcoustID credentials from your phone. AcoustID free access is for noncommercial use. Chromaprint classifier credits and license are in assets/Chromaprint.txt.
+
+## AudD song recognition
+
+In **Settings → Smart metadata**, turn on **Enable AudD recognition** and confirm audio uploads. Long-press a track and choose **Identify song → Recognize from audio**. When enabled, AudD can also run as a fallback in library scans, including automatic scans if you enable them. Groove sends up to 10 seconds of audio per request to AudD. You can turn off uploads in the same panel.
+
+Groove caps AudD attempts at 10 per local day, including failed requests. Test access requires no account and availability may vary. A personal token is optional and your provider may charge for usage. Strong matches update in-app details and available artwork. Other results wait for review. Original files stay unchanged.
 
 ## First launch
 

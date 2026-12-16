@@ -8,6 +8,15 @@ import java.io.*;
 final class AudioPrint {
  // Decode only the first two minutes. Downmix and resample in a bounded ring buffer.
  static String read(Context context,Uri uri)throws Exception{
+  AudioPrint audio=decode(context,uri,120);
+  if(audio.used<Print.RATE*6)throw new IOException();
+  return Print.encode(Print.raw(audio.pcm,audio.used));
+ }
+ static byte[] sample(Context context,Uri uri)throws Exception{
+  AudioPrint audio=decode(context,uri,30);
+  return AudD.wave(audio.pcm,audio.used);
+ }
+ private static AudioPrint decode(Context context,Uri uri,int seconds)throws Exception{
   MediaExtractor src=new MediaExtractor();MediaCodec decoder=null;
   try{
    src.setDataSource(context,uri,null);
@@ -20,7 +29,7 @@ final class AudioPrint {
    decoder=MediaCodec.createDecoderByType(fmt.getString(MediaFormat.KEY_MIME));
    decoder.configure(fmt,null,null,0);decoder.start();
    MediaCodec.BufferInfo info=new MediaCodec.BufferInfo();
-   AudioPrint audio=new AudioPrint();
+   AudioPrint audio=new AudioPrint(seconds);
    boolean eos=false;int idle=0;
    while(audio.used<audio.pcm.length){
     if(Thread.interrupted())throw new InterruptedException();
@@ -53,11 +62,11 @@ final class AudioPrint {
     decoder.releaseOutputBuffer(o,false);
     if((info.flags&MediaCodec.BUFFER_FLAG_END_OF_STREAM)!=0)break;
    }
-   if(audio.used<Print.RATE*6)throw new IOException();
-   return Print.encode(Print.raw(audio.pcm,audio.used));
+   return audio;
   }finally{if(decoder!=null)decoder.release();src.release();}
  }
- private final short[] pcm=new short[120*Print.RATE];
+ private final short[] pcm;
+ private AudioPrint(int seconds){pcm=new short[seconds*Print.RATE];}
  private final double[] ring=new double[128];
  private final double[][] kernel=new double[128][96];
  private int used,rate,index;
