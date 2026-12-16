@@ -2,11 +2,17 @@
 
 A personal Android music player for Android 10 or later. Java handles media, storage and playback. A bundled WebView renders the Sage interface offline with Nunito. The only remote request is a manual GitHub release check.
 
-## Try a preview
+## [Download the latest signed preview](https://github.com/xlrrr8/Groove/releases/latest/download/Groove.apk)
+
+Swipe left or right on the cover or mini player to change tracks. Swipe down on the cover to minimize Now Playing and keep listening. The player background uses colors from the cover, with Sage as the fallback.
+
+Open **Settings → Edit covers and song details** to edit a title, artist or album and choose artwork. You can apply a cover to every track with the same album name. Groove stores these edits privately on the device. Restoring the original details affects only the selected track. Clearing app data or uninstalling removes your edits.
+
+## First launch
 
 Install Groove.apk, then grant music and audio access. Android grants broad audio read permission. Groove filters MediaStore queries to the Music and Download folders on primary shared storage, including subfolders. It never modifies audio files. Unindexed files and protected downloads are unavailable.
 
-Tap the moon or sun to change theme. Tap the artwork in the library to start a track. Tap the mini player for seeking, shuffle, repeat and favorites. Insights shows a rolling seven-day total, lifetime minutes and favorite tracks by listening time. Time is sampled every three seconds while playback is active. A crash can lose the latest interval. Counts use local MediaStore IDs and can change if your library is reindexed.
+Tap the moon or sun to change theme. Tap the artwork in the library to start a track. Tap the mini player for seeking, shuffle, repeat and favorites. Insights shows seven-day and 30-day charts, lifetime minutes and favorite tracks by listening time. Time is sampled every three seconds while playback is active. A crash can lose the latest interval. Counts use local MediaStore IDs and can change if your library is reindexed.
 
 Use the three dots → Check for updates to query GitHub. Newer public releases with Groove.apk can be downloaded through Android Download Manager. Open the downloaded APK to confirm installation. No browser or GitHub sign-in is needed.
 

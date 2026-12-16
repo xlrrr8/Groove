@@ -148,7 +148,7 @@ input[type=search]:focus{outline:2px solid var(--accent);outline-offset:2px}
 .scrub{touch-action:none;cursor:pointer}
 .scrub input{pointer-events:none}
 .chart .total{font-variant-numeric:tabular-nums}
-main.swipeable{touch-action:pan-y pinch-zoom}
+main.swipeable,.deck,.mini{touch-action:pan-y pinch-zoom}
 .chart{position:relative;padding-bottom:4px}
 .periods{position:absolute;right:12px;top:16px;display:flex;background:#002c2875;border-radius:24px;padding:3px}
 .periods button{font-size:12px;min-height:38px;padding:0 10px;border-radius:22px;color:#dbfff1}
@@ -165,3 +165,18 @@ main.swipeable{touch-action:pan-y pinch-zoom}
 .stats small{font-size:12px;margin-bottom:4px}
 .stats b{font-weight:900;font-size:clamp(14px,4vw,18px)}
 @media(max-width:370px){.periods button{padding:0 6px}.chart .total{font-size:25px;max-width:calc(100% - 110px)}}
+.player.tinted{background:radial-gradient(ellipse at 30% 22%,var(--art0),transparent 78%),linear-gradient(160deg,var(--art1),#091515)}
+.player.dark.tinted{background:linear-gradient(#0004,#0009),radial-gradient(ellipse at 30% 22%,var(--art0),transparent 78%),linear-gradient(160deg,var(--art1),#091515)}
+.player.tinted .info small{color:#ffffffdb}
+.player main:not(.scrollable) .deck{touch-action:pinch-zoom}
+.player .sleeve{touch-action:pinch-zoom}
+.editTop{display:flex;align-items:center;gap:16px;margin:16px 0}
+.editTop>div{flex:1}
+.editArt{width:min(35vw,150px);height:auto;aspect-ratio:1;border-radius:16px}
+.editTop .pill{margin:6px 0;padding:10px;font-size:14px}
+.field{display:block;font-weight:800;text-transform:capitalize;margin:14px 0 4px}
+.field input{display:block;width:100%;border-radius:12px;background:var(--card);margin-top:5px;padding:12px;user-select:text;font-weight:500}
+.apply{display:flex;align-items:center;gap:10px;font-size:14px}
+.apply input{width:22px;height:22px;flex:none;accent-color:var(--accent)}
+.pill.primary{color:var(--bg);background:var(--accent)}
+.note,#feedback{font-size:14px;line-height:1.45;margin:12px 0}

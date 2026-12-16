@@ -15,7 +15,7 @@ const cmd=(k,n=0)=>Groove.send(k,n)
 const esc=v=>String(v??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
 function icon(k,fill=false){return `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${paths[k]}" fill="${fill||['play','pause','next','prev'].includes(k)?'currentColor':'none'}" stroke-width="${k=='more'?3.5:1.7}"/></svg>`}
 const btn=(act,k,cl='',text='',fill=false)=>`<button data-do="${act}" class="${cl}" aria-label="${k||act}">${k?icon(k,fill):''}${text}</button>`
-const art=(t,cl='')=>`<img loading="lazy" alt="" class="${cl}" src="/art/${t[0]}">`
+const art=(t,cl='')=>`<img loading="lazy" alt="" class="${cl}" src="/art/${t[0]}?v=${t[7]||0}">`
 document.addEventListener('error',e=>{if(e.target.tagName=='IMG'&&e.target.src.includes('/art/'))e.target.src='hills.png'},true)
 const current=()=>tracks.find(t=>t[0]==st[0])
 const info=t=>`<div class="info"><b>${esc(t[1])}</b><small>${esc(t[2])}</small></div>`
@@ -141,12 +141,12 @@ function go(p){
  finishSwipe()
  const old=page
  if(old===p){main.scrollTo({top:0,behavior:reduced.matches?'auto':'smooth'});return}
- if(p=='Player')from=page
+ if(p=='Player'&&page!=='Queue')from=page
  page=p;render();main.scrollTop=0
  if(main.getAnimations)main.getAnimations().forEach(a=>a.cancel())
  enter(old)
 }
-function back(){if(page=='Home')return false;go(page=='Player'?from:page=='Queue'?'Player':'Home');return true}
+function back(){if(page=='Home')return false;go(page=='Details'?'Editor':page=='Editor'?'Settings':page=='Player'?from:page=='Queue'?'Player':'Home');return true}
 const nav=document.createElement('nav')
 nav.setAttribute('aria-label','Main navigation')
 nav.innerHTML=tabs.map(k=>btn(k,k,'',k==='Insights'?'':'<span><b>'+k+'</b></span>')).join('')
@@ -187,57 +187,76 @@ nav.onpointerup=e=>{
 nav.onpointercancel=()=>{start=null;highlight(selected)}
 nav.addEventListener('click',e=>{if(skipClick&&e.detail){e.stopPropagation();skipClick=false}},true)
 // Keep taps and vertical scrolling native until the gesture is horizontal.
+// Tab swipes and track swipes share one direction lock and release threshold.
 let swipe=null,blockTap=false
-main.addEventListener('pointerdown',e=>{
+function beginSwipe(e){
+ if(!e.isPrimary){finishSwipe();return}
  blockTap=false
- if(!e.isPrimary||e.button!==0||!tabs.includes(page)||start||
-    e.target.closest('.tiles,input,.scrub,textarea,select,[contenteditable]'))return
- swipe={id:e.pointerId,x:e.clientX,y:e.clientY,time:e.timeStamp,tab:tabs.indexOf(page),width:main.clientWidth,locked:false}
-})
-main.addEventListener('dragstart',e=>{if(swipe)e.preventDefault()})
-main.addEventListener('pointermove',e=>{
+ if(e.button!==0||start||e.target.closest('.tiles,input,.scrub,textarea,select,[contenteditable]'))return
+ const surface=e.target.closest('.mini,.deck')
+ if(!surface&&(!tabs.includes(page)||e.currentTarget!==main))return
+ if(surface&&(!current()||e.target.closest('button:not(.info)')))return
+ const target=surface||main
+ swipe={id:e.pointerId,x:e.clientX,y:e.clientY,time:e.timeStamp,tab:tabs.indexOf(page),
+        width:target.clientWidth,locked:false,root:e.currentTarget,target,
+        song:surface?st[0]:null,source:page}
+}
+function moveSwipe(e){
  const s=swipe
  if(!s||s.id!==e.pointerId)return
- if(e.pointerType==="mouse"&&!(e.buttons&1)){finishSwipe();return}
+ if(e.pointerType==='mouse'&&!(e.buttons&1)){finishSwipe();return}
  const dx=e.clientX-s.x,dy=e.clientY-s.y
  if(!s.locked){
   if(Math.max(Math.abs(dx),Math.abs(dy))<10)return
-  if(Math.abs(dx)<Math.abs(dy)*1.4){swipe=null;return}
-  main.setPointerCapture(e.pointerId)
+  s.down=s.source==='Player'&&main.scrollTop<=0&&dy>Math.abs(dx)*1.5
+  if(!s.down&&Math.abs(dx)<Math.abs(dy)*1.4){swipe=null;return}
+  s.root.setPointerCapture(e.pointerId)
   s.locked=blockTap=true
-  if(main.getAnimations)main.getAnimations().forEach(a=>a.cancel())
+  if(s.target.getAnimations)s.target.getAnimations().forEach(a=>a.cancel())
  }
- const edge=!tabs[s.tab-Math.sign(dx)]
+ const edge=s.song===null&&!tabs[s.tab-Math.sign(dx)]
  if(!reduced.matches){
   const offset=(edge?12:68)*Math.tanh(dx/150)
-  main.style.transform='translateX('+offset+'px)'
+  s.target.style.transform=s.down?'translateY('+Math.max(0,dy*.65)+'px)':'translateX('+offset+'px)'
  }
-})
+}
 function finishSwipe(e){
- if(e&&e.type==='lostpointercapture'&&e.target!==main)return
  const s=swipe
  if(!s||(e&&e.pointerId!==s.id))return
+ if(e&&e.type==='lostpointercapture'&&e.target!==s.root)return
  swipe=null
  if(!s.locked)return
- const origin=main.style.transform
- main.style.transform=''
- if(e&&e.type==='pointerup'&&tabs[s.tab]===page){
+ const origin=s.target.style.transform
+ s.target.style.transform=''
+ if(e&&e.type==='pointerup'&&s.source===page&&s.target.isConnected){
   const dx=e.clientX-s.x,dist=Math.abs(dx)
-  const next=tabs[s.tab-Math.sign(dx)]
   const flick=dist>=34&&dist/Math.max(1,e.timeStamp-s.time)>.48
-  if(next&&dist>Math.abs(e.clientY-s.y)&&(dist>=Math.min(88,s.width*.18)||flick)){
-   go(next)
-   return
+  if(s.down){
+   const dy=e.clientY-s.y
+   if(dy>Math.abs(dx)*1.35&&dy>=Math.min(84,Math.max(52,main.clientHeight*.13))){
+    go(from==='Queue'?'Home':from);return
+   }
+  }else if(dist>Math.abs(e.clientY-s.y)&&(dist>=Math.min(88,s.width*.18)||flick)){
+   if(s.song!==null){
+    if(st[0]===s.song)cmd(dx<0?'next':'prev')
+   }else{
+    const next=tabs[s.tab-Math.sign(dx)]
+    if(next){go(next);return}
+   }
   }
  }
- if(origin)motion(main,[{transform:origin},{transform:'none'}],220)
+ if(origin)motion(s.target,[{transform:origin},{transform:'none'}],220)
 }
-for(const event of ['pointerup','pointercancel','lostpointercapture']){
- main.addEventListener(event,finishSwipe)
+for(const root of [main,footer]){
+ root.addEventListener('pointerdown',beginSwipe)
+ root.addEventListener('pointermove',moveSwipe)
+ root.addEventListener('dragstart',e=>{if(swipe)e.preventDefault()})
+ for(const event of ['pointerup','pointercancel','lostpointercapture'])root.addEventListener(event,finishSwipe)
+ root.addEventListener('click',e=>{
+  if(blockTap&&e.detail){blockTap=false;e.preventDefault();e.stopPropagation()}
+ },true)
 }
-main.addEventListener('click',e=>{
- if(blockTap&&e.detail){blockTap=false;e.preventDefault();e.stopPropagation()}
-},true)
+window.addEventListener('blur',()=>finishSwipe())
 function bar(){
  const t=current()
  footer.hidden=page=='Player'
@@ -247,7 +266,7 @@ function bar(){
   const item=mini||document.createElement('div')
   item.className='mini'
   if(!mini)footer.prepend(item)
-  const id=t[0]+':'+st[1]
+  const id=JSON.stringify([t[0],st[1],t[1],t[2],t[7]])
   if(item.dataset.key!==id){
    item.dataset.key=id
    item.innerHTML=art(t)+btn('Player',null,'info',info(t))+btn('toggle',st[1]?'pause':'play')+btn('next','next')
@@ -257,15 +276,23 @@ function bar(){
  if(!start)select(['Artists','Albums','Favorites','Collection'].includes(page)?2:tabs.indexOf(page)<0?selected:tabs.indexOf(page))
 }
 function header(){
- document.body.className=(dark?'dark ':'')+(page=='Player'?'player':'')
- $('header').innerHTML=(page=='Player'?btn('back','back'):'')+'<strong>'+(page=='Player'?'':'Groove')+'</strong>'+btn('Settings','more')+btn('theme',dark?'sun':'moon')
+ const tint=page==='Player'&&document.body.classList.contains('tinted')
+ document.body.className=(dark?'dark ':'')+(page=='Player'?'player':'')+(tint?' tinted':'')
+ $('header').innerHTML=(['Player','Details','Editor'].includes(page)?btn('back','back'):'')+'<strong>'+(page=='Player'?'':'Groove')+'</strong>'+btn('Settings','more')+btn('theme',dark?'sun':'moon')
 }
 function render(){
  main.classList.toggle("swipeable",tabs.includes(page))
+ document.body.classList.remove('tinted')
  header();bar()
+ if(page==='Details'){drawEditor();return}
+ if(page==='Editor'){
+  main.innerHTML='<h1>Edit music</h1><p>Select a song to edit its details or cover.</p><input type="search" aria-label="Find a song" placeholder="Song, artist or album"><section id="matches"></section>'
+  const input=main.querySelector('input');input.value=editSearch
+  input.oninput=()=>{editSearch=input.value;editList()};editList();return
+ }
  const t=current()
  let html=`<h1>${page}</h1>`
- if(page=='Settings')html+='<h2>Music &amp; Download</h2><p>Indexed audio from both folders and their subfolders on internal storage.</p>'+btn('scan',null,'pill','Refresh library')+btn('settings',null,'pill','Android permissions')+'<h2>Groove 0.1.6</h2>'+btn('updates',null,'pill','Check for updates')
+ if(page=='Settings')html+=btn('Editor',null,'pill','Edit covers and song details')+'<h2>Music &amp; Download</h2><p>Indexed audio from both folders and their subfolders on internal storage.</p>'+btn('scan',null,'pill','Refresh library')+btn('settings',null,'pill','Android permissions')+'<h2>Groove 0.1.8</h2>'+btn('updates',null,'pill','Check for updates')
  else if(page=='Insights'){
    const [days,ranks,total]=JSON.parse(Groove.insights())
    html+=weekChart(days)+`<h2>Top tracks</h2><p>All time · ${minutes(total)} min</p>`
@@ -288,6 +315,7 @@ function render(){
  else html+=rows(page=='Favorites'?tracks.filter(t=>t[6]):tracks)
  main.innerHTML=html
  mountSeek()
+ if(page==='Player')main.classList.toggle('scrollable',main.scrollHeight>main.clientHeight+2)
  if(page=='Search'&&$('input')){$('input').oninput=search;search()}
 }
 function search(){if($('input[type=search]'))$('section').innerHTML=rows(tracks.filter(t=>t.slice(1,4).join(' ').toLowerCase().includes($('input').value.toLowerCase())))}
@@ -395,6 +423,14 @@ document.addEventListener('click',e=>{
  }
  const el=e.target.closest('button');if(!el)return
  const [k,n]=el.dataset.do.split(':')
+ if(k==='edit'){openEditor(tracks.find(t=>t[0]==n));return}
+ if(k==='picture'){cmd('picture',draft.id);return}
+ if(k==='original'){draft.picture='original';drawEditor();return}
+ if(k==='save'){submitTags(false);return}
+ if(k==='reset'){
+  el.textContent='Tap again to restore this song';el.dataset.do='confirmReset';return
+ }
+ if(k==='confirmReset'){submitTags(true);return}
  if(k==='period'){
   if(period!==+n){period=+n;dayOffset=0;render();animateWeek()}
   return
@@ -416,3 +452,78 @@ document.addEventListener('click',e=>{
 header();main.innerHTML='<h2>Finding your music…</h2>'
 
 
+
+let draft=null,editSearch=''
+function editList(){
+ const results=tracks.filter(t=>t.slice(1,4).join(' ').toLowerCase().includes(editSearch.toLowerCase()))
+ $('#matches').innerHTML=results.map(t=>btn('edit:'+t[0],null,'row',art(t)+info(t)+'<span>›</span>')).join('')||'<p>No matching songs.</p>'
+}
+function openEditor(t){
+ draft={id:t[0],title:t[1],artist:t[2],album:t[3],picture:'',whole:false}
+ go('Details')
+}
+function drawEditor(){
+ const t=tracks.find(t=>t[0]===draft.id)
+ if(!t){main.innerHTML='<p>Track unavailable.</p>'+btn('Editor',null,'pill','Back to songs');return}
+ const pic=draft.picture==='original'?'<img class="editArt" alt="" src="/art/'+draft.id+'?original=1">':
+ draft.picture?'<img class="editArt" alt="" src="/art/'+draft.id+'?draft='+encodeURIComponent(draft.picture)+'">':art(t,'editArt')
+ main.innerHTML='<h1>Song details</h1><div class="editTop">'+pic+'<div>'+btn('picture',null,'pill','Choose cover')+btn('original',null,'pill','Use original art')+'</div></div>'+
+ '<div id="scope"></div>'+['title','artist','album'].map(k=>'<label class="field">'+k+'<input maxlength="500" type="text" id="'+k+'"></label>').join('')+
+ '<p class="note">Changes stay in Groove. Original files are untouched.</p>'+btn('save',null,'pill primary','Save changes')+btn('reset',null,'pill','Restore original details and cover')+'<p id="feedback" role="status"></p>'
+ for(const key of ['title','artist','album']){
+  const el=$('#'+key);el.value=draft[key]||''
+  el.oninput=()=>{draft[key]=el.value;if(key==='album'){draft.whole=false;scope()}}
+ }
+ scope()
+}
+function albumIds(){
+ const album=(draft.album||'').trim().toLowerCase()
+ if(!album||album==='unknown'||album==='<unknown>')return [draft.id]
+ return tracks.filter(t=>t[0]===draft.id||(t[3]||'').trim().toLowerCase()===album).map(t=>t[0])
+}
+function scope(){
+ const ids=albumIds()
+ $('#scope').innerHTML=draft.picture&&ids.length>1?'<label class="apply"><input type="checkbox" id="whole">Apply cover to all '+ids.length+' tracks with this album name</label>':''
+ if($('#whole')){$('#whole').checked=draft.whole;$('#whole').onchange=e=>draft.whole=e.target.checked}
+}
+function picked(id,token){
+ if(page!=='Details'||draft.id!==id)return
+ if(!token){$('#feedback').textContent='Could not load this image. Try a different one.';return}
+ draft.picture=token;drawEditor()
+}
+function submitTags(reset){
+ if(!reset&&!(draft.title||'').trim()){$('#title').focus();$('#feedback').textContent='Enter a song title.';return}
+ const form={...draft,reset,ids:draft.whole?albumIds():[draft.id]}
+ main.querySelectorAll('button').forEach(b=>b.disabled=true)
+ Groove.saveTags(draft.id,JSON.stringify(form))
+}
+function saved(id,ok){
+ if(page!=='Details'||draft.id!==id)return
+ if(!ok){drawEditor();$('#feedback').textContent='Unable to save. Check storage and try again.';return}
+ editSearch='';go('Editor')
+ const toast=$('aside');toast.hidden=false;toast.textContent='Saved in Groove'
+ clearTimeout(flash);flash=setTimeout(()=>toast.hidden=true,2000)
+}
+// Sample artwork locally. Keep the original Sage gradient for missing covers.
+function shadeCover(img){
+ if(!img.matches('.cover')||!img.isConnected||!img.src.includes('/art/'))return
+ try{
+  const canvas=document.createElement('canvas')
+  canvas.width=canvas.height=16
+  const ctx=canvas.getContext('2d');ctx.drawImage(img,0,0,16,16)
+  const pixels=ctx.getImageData(0,0,16,16).data
+  const zones=[[0,0,0,0],[0,0,0,0]]
+  for(let i=0;i<pixels.length;i+=4){
+   const z=zones[i<512?0:1],r=pixels[i],g=pixels[i+1],b=pixels[i+2]
+   const weight=1+(Math.max(r,g,b)-Math.min(r,g,b))/32
+   z[0]+=r*weight;z[1]+=g*weight;z[2]+=b*weight;z[3]+=weight
+  }
+  zones.forEach((z,i)=>{
+   const values=z.slice(0,3).map(v=>v/z[3])
+   const scale=(i?72:110)/Math.max(100,...values)
+   document.body.style.setProperty('--art'+i,'rgb('+values.map(v=>Math.round(9+v*scale)).join(',')+')')
+  })
+  document.body.classList.add('tinted')
+ }catch(e){document.body.classList.remove('tinted')}
+}
+document.addEventListener('load',e=>{if(e.target.tagName==='IMG')shadeCover(e.target)},true)

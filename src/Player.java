@@ -75,6 +75,20 @@ public class Player extends Service {
         if(mp!=null){mp.release();mp=null;}
     }
     void fail(){error="Unable to play this file. Try another track.";clear();stopSelf();}
+    void refreshTags(){
+        if(song==null)return;
+        for(Track t:songs)if(t.id==song.id){
+            if(t.title.equals(song.title)&&t.artist.equals(song.artist))return;
+            song.title=t.title;song.artist=t.artist;
+            if(ready){
+                session.setMetadata(new MediaMetadata.Builder().putString(MediaMetadata.METADATA_KEY_TITLE,song.title)
+                    .putString(MediaMetadata.METADATA_KEY_ARTIST,song.artist)
+                    .putLong(MediaMetadata.METADATA_KEY_DURATION,mp.getDuration()).build());
+                publish();
+            }
+            return;
+        }
+    }
     void load(Track t){
         clear(); song=t; error="";
         session.setMetadata(new MediaMetadata.Builder().putString(MediaMetadata.METADATA_KEY_TITLE,t.title)

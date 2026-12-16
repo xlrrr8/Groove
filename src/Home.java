@@ -18,6 +18,7 @@ import org.json.*;
 
 public class Home extends Activity {
     WebView view;
+    Edits edits;
     Handler main=new Handler(Looper.getMainLooper());
     ExecutorService worker=Executors.newSingleThreadExecutor();
     SharedPreferences prefs;
@@ -32,6 +33,8 @@ public class Home extends Activity {
     Runnable ticker=new Runnable(){public void run(){if(active){state();main.postDelayed(this,600);}}};
     protected void onCreate(Bundle b){
         super.onCreate(b);
+        edits=new Edits(this);
+        worker.execute(edits::clean);
         prefs=getSharedPreferences("groove",0);
         // Size the WebView itself to the usable window. WebView padding does
         // not reliably change the CSS viewport on edge-to-edge Android.
@@ -61,6 +64,8 @@ public class Home extends Activity {
                         if(path.startsWith("/art/")){
                             long id=Long.parseLong(path.substring(5));
                             for(Player.Track t:Player.songs)if(t.id==id){
+                                WebResourceResponse custom=req.getUrl().getQueryParameter("original")!=null?null:edits.image(id,req.getUrl().getQueryParameter("draft")!=null);
+                                if(custom!=null)return custom;
                                 Bitmap art=getContentResolver().loadThumbnail(t.uri,new Size(600,600),null);
                                 ByteArrayOutputStream out=new ByteArrayOutputStream();
                                 art.compress(Bitmap.CompressFormat.JPEG,88,out);
@@ -79,6 +84,10 @@ public class Home extends Activity {
         });
         view.addJavascriptInterface(new Bridge(),"Groove");
         view.loadUrl("https://groove.invalid/index.html");
+    }
+    @Override protected void onActivityResult(int request,int result,Intent data){
+        super.onActivityResult(request,result,data);
+        if(request==82&&result==RESULT_OK&&data!=null)edits.decode(data.getData());
     }
     protected void onResume(){
         super.onResume();active=true;ticker.run();scan();
@@ -110,12 +119,15 @@ public class Home extends Activity {
                 while(c.moveToNext()){
                     if(!Paths.accepts(c.getString(4)))continue;
                     long id=c.getLong(0);
-                    tracks.add(new Player.Track(id,c.getString(1),c.getString(2),ContentUris.withAppendedId(audio,id)));
-                    list.put(new JSONArray().put(id).put(c.getString(1)).put(c.getString(2)).put(c.getString(3)).put(c.getLong(5))
-                        .put(prefs.getLong("recent"+id,0)).put(prefs.getBoolean("fav"+id,false)));
+                    String title=edits.field(id,"title",c.getString(1));
+                    String artist=edits.field(id,"artist",c.getString(2));
+                    String album=edits.field(id,"album",c.getString(3));
+                    tracks.add(new Player.Track(id,title,artist,ContentUris.withAppendedId(audio,id)));
+                    list.put(new JSONArray().put(id).put(title).put(artist).put(album).put(c.getLong(5))
+                        .put(prefs.getLong("recent"+id,0)).put(prefs.getBoolean("fav"+id,false)).put(edits.cover(id)));
                 }
                 String payload=list.toString();
-                main.post(()->{if(request==generation){Player.songs=tracks;view.evaluateJavascript("library("+payload+")",null);}});
+                main.post(()->{if(request==generation){Player.songs=tracks;if(Player.live!=null)Player.live.refreshTags();view.evaluateJavascript("library("+payload+")",null);}});
             }catch(Exception e){main.post(()->{if(request==generation)view.evaluateJavascript("library([], 'error')",null);});}
         });
     }
@@ -128,6 +140,7 @@ public class Home extends Activity {
         Player.error="";view.evaluateJavascript("statusUpdate("+a+")",null);
     }
     public class Bridge {
+        @JavascriptInterface public void saveTags(long id,String raw){edits.save(id,raw);}
         @JavascriptInterface public boolean dark(){return prefs.getBoolean("dark",false);}
         @JavascriptInterface public String insights(){
             JSONArray days=new JSONArray(),ranks=new JSONArray();
@@ -141,6 +154,7 @@ public class Home extends Activity {
                 if(isDestroyed())return;
                 Player p=Player.live;
                 switch(cmd){
+                    case "picture":edits.choose(n);break;
                     case "grant":requestPermissions(new String[]{permission},1);break;
                     case "settings":startActivity(new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:"+getPackageName())));break;
                     case "updates":Updates.check(Home.this);break;
