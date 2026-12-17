@@ -219,3 +219,8 @@ body{isolation:isolate}
  .songHead,.sheetBody dl{grid-column:1/-1}
  .sheetBody>button{min-height:44px}
 }
+.sheetBody.recognition{display:block}
+.recognition h2{font-size:20px;margin:8px 0 14px}
+.recognition p,.recognition label{display:block;line-height:1.5;margin:12px 0;overflow-wrap:anywhere}
+.recognition input{width:18px;height:18px;vertical-align:middle;accent-color:var(--accent)}
+.recognition button[data-option=sendClip],.recognition button[data-option=reviewMatch]{background:var(--card);justify-content:center}

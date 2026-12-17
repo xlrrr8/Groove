@@ -12,7 +12,15 @@ Open **Settings → Edit covers and song details** to edit a title, artist or al
 
 Long-press a song to play it next, manage the queue, edit it, open its album or artist, see details or share the original file. Back retraces your steps and restores your search.
 
-Use **Refresh library** in Settings to reload the local Android music index. Groove does not upload audio or look up song details online.
+Use **Refresh library** in Settings to reload the local Android music index. Refreshing the library never contacts a recognition service.
+
+## Single-song recognition prototype
+
+This branch adds **Identify song** to the long-press menu. Choose **Send clip and identify** to send one WAV sample of up to 10 seconds to AudD. Groove selects the clip locally from the first 30 seconds. It may fetch suggested artwork from Apple. Dismissing a request ignores late results and cannot retract an upload already sent.
+
+Compare the current song and suggestion, then select **Review in editor**. Uncheck **Use suggested cover** to keep the existing artwork. Only **Save changes** updates the local library. There is no background recognition.
+
+This prototype uses AudD’s public test token, limited to 10 requests per day. Access may run out. The release link above points to the published version and does not install this branch.
 
 ## First launch
 
@@ -36,6 +44,6 @@ For releases, back up a permanent signing key securely. Add GROOVE_KEYSTORE_BASE
 
 ## Checks
 
-Run javac -d tests src/Paths.java test/PathsTest.java then java -cp tests in.xlrrr8.groove.PathsTest. Use node --check assets/ui.js. On a phone, verify access denial and grant, subfolder discovery, artwork, pause and seek, background playback, headphone disconnect, notification controls and a signed upgrade before relying on this preview.
+Run javac -d tests src/ClipRequest.java test/ClipRequestTest.java then java -cp tests in.xlrrr8.groove.ClipRequestTest. Run javac -d tests src/Paths.java test/PathsTest.java then java -cp tests in.xlrrr8.groove.PathsTest. Use node --check assets/ui.js. On a phone, verify access denial and grant, subfolder discovery, artwork, pause and seek, background playback, headphone disconnect, notification controls and a signed upgrade before relying on this preview.
 
 Nunito is distributed under the SIL Open Font License in assets/OFL.txt.

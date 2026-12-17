@@ -720,6 +720,8 @@ function queueList(){
 }
 function closeOptions(){
  if(!optionsSheet.open)return
+ if(recognitionRequest)Groove.identify(optionId,0)
+ recognitionRequest=0;suggestion=null
  optionsSheet.close()
  optionId=null
 }
@@ -740,7 +742,7 @@ function showOptions(t,details=false){
   html=option('listen','play','Play now')+option('first','first','Play next')+
     (queued?option('unqueue','unqueue','Remove from queue'):option('enqueue','enqueue','Add to queue'))+
     option('favorite','heart',t[6]?'Remove from favorites':'Add to favorites',t[6])+
-    option('editSong','pencil','Edit song')+option('album','album','Go to album')+option('artist','artist','Go to artist')+
+    option('editSong','pencil','Edit song')+option('identify','Search','Identify song')+option('album','album','Go to album')+option('artist','artist','Go to artist')+
     option('share','share','Share audio file')+option('details','details','Song details')
  }
  optionsSheet.innerHTML='<div class="sheetBody">'+title+html+'</div>'
@@ -799,6 +801,7 @@ optionsSheet.addEventListener('click',e=>{
  const t=tracks.find(t=>t[0]===optionId)
  if(action==='close'||!t){closeOptions();return}
  if(action==='details'||action==='options'){showOptions(t,action==='details');return}
+ if(identifyAction(action,t))return
  closeOptions()
  const id=t[0]
  if(action==='editSong'){openEditor(t);return}
@@ -819,3 +822,49 @@ optionsSheet.addEventListener('click',e=>{
   notifyAction(action==='first'?'Playing next':action==='enqueue'?'Added to queue':'Removed from queue')
  }
 })
+
+let recognitionSequence=0,recognitionRequest=0,suggestion=null
+function identifyPanel(t,message='',busy=false){
+ const current='<div class="songHead">'+art(t)+info(t)+'</div>'
+ const notice='Send up to 10 seconds of this song to AudD? Groove may also fetch artwork from Apple. Test access is limited to 10 requests a day.'
+ let body='<p role="status">'+esc(message||notice)+'</p>'
+ if(suggestion){
+  const image=suggestion.picture?'<img alt="Suggested cover" src="/art/'+t[0]+'?draft='+encodeURIComponent(suggestion.picture)+'">':''
+  body='<h2>Suggested details</h2><div class="songHead">'+image+info([t[0],suggestion.title,suggestion.artist||t[2]])+'</div>'+
+   '<p>Album · '+esc(suggestion.album||t[3]||'Unknown')+'</p>'+
+   (image?'<label><input type="checkbox" id="useArtwork" checked> Use suggested cover</label>':'<p>Keeping your current cover.</p>')+
+   option('reviewMatch','pencil','Review in editor')
+ }else if(!busy){
+  if(message)body+='<p>'+notice+'</p>'
+  body+=option('sendClip','Search','Send clip and identify')
+ }
+ optionsSheet.innerHTML='<div class="sheetBody recognition"><h2>Identify song</h2>'+current+body+option('close','close',busy?'Dismiss':'Cancel')+'</div>'
+ optionsSheet.scrollTop=0
+}
+function recognitionResult(id,request,match,message){
+ if(!optionsSheet.open||id!==optionId||!recognitionRequest||request!==recognitionRequest)return
+ recognitionRequest=0
+ const t=tracks.find(t=>t[0]===id)
+ if(!t){closeOptions();return}
+ suggestion=match?.title?match:null
+ identifyPanel(t,message||'No match found.')
+}
+function identifyAction(action,t){
+ if(action==='identify'){identifyPanel(t);return true}
+ if(action==='sendClip'){
+  if(recognitionRequest)return true
+  recognitionRequest=++recognitionSequence
+  identifyPanel(t,'Identifying song…',true)
+  Groove.identify(t[0],recognitionRequest)
+  return true
+ }
+ if(action==='reviewMatch'&&suggestion){
+  const {title,artist,album,picture}=suggestion
+  const cover=$('#useArtwork')?.checked?picture:''
+  closeOptions()
+  draft={id:t[0],title,artist:artist||t[2],album:album||t[3],picture:cover||'',whole:false}
+  go('Details')
+  return true
+ }
+ return false
+}

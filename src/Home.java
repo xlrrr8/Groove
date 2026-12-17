@@ -19,6 +19,7 @@ import org.json.*;
 public class Home extends Activity {
     WebView view;
     Edits edits;
+    final Recognition recognition=new Recognition(this);
     Handler main=new Handler(Looper.getMainLooper());
     ExecutorService worker=Executors.newSingleThreadExecutor();
     SharedPreferences prefs;
@@ -95,7 +96,7 @@ public class Home extends Activity {
         getContentResolver().registerContentObserver(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,true,watcher);
     }
     protected void onPause(){active=false;main.removeCallbacks(ticker);getContentResolver().unregisterContentObserver(watcher);super.onPause();}
-    protected void onDestroy(){generation++;main.removeCallbacksAndMessages(null);worker.shutdownNow();view.destroy();super.onDestroy();}
+    protected void onDestroy(){generation++;recognition.destroy();main.removeCallbacksAndMessages(null);worker.shutdownNow();view.destroy();super.onDestroy();}
     @Override public void onBackPressed(){
         view.evaluateJavascript("back()",handled->{
             if("false".equals(handled) && !isFinishing() && !isDestroyed()){
@@ -155,6 +156,13 @@ public class Home extends Activity {
         }catch(RuntimeException e){Player.error="Could not share this audio file.";}
     }
     public class Bridge {
+        @JavascriptInterface public void identify(long id,int request){
+            main.post(()->{
+                if(isDestroyed())return;
+                if(request==0)recognition.cancel();
+                else recognition.start(id,request);
+            });
+        }
         @JavascriptInterface public void saveTags(long id,String raw){edits.save(id,raw);}
         @JavascriptInterface public boolean dark(){return prefs.getBoolean("dark",false);}
         @JavascriptInterface public String insights(){

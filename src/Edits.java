@@ -46,26 +46,32 @@ final class Edits {
     void decode(Uri uri){
         long id=editing;
         home.worker.execute(()->{
-            String token=UUID.randomUUID().toString();
-            File out=new File(dir,token);
             try{
                 if(uri==null || !"content".equals(uri.getScheme()))throw new IOException();
-                Bitmap bitmap=ImageDecoder.decodeBitmap(ImageDecoder.createSource(home.getContentResolver(),uri),
-                    (decoder,info,src)->{
-                        int w=info.getSize().getWidth(),h=info.getSize().getHeight();
-                        double scale=Math.min(1,1024.0/Math.max(w,h));
-                        decoder.setTargetSize(Math.max(1,(int)(w*scale)),Math.max(1,(int)(h*scale)));
-                        decoder.setAllocator(ImageDecoder.ALLOCATOR_SOFTWARE);
-                    });
-                dir.mkdirs();
-                try(FileOutputStream stream=new FileOutputStream(out)){
-                    if(!bitmap.compress(Bitmap.CompressFormat.JPEG,92,stream))throw new IOException();
-                }finally{bitmap.recycle();}
-                pending=token;
-                clean();
+                String token=store(ImageDecoder.createSource(home.getContentResolver(),uri));
+                stage(token);
                 result(id,token);
-            }catch(Exception e){out.delete();result(id,"");}
+            }catch(Exception e){result(id,"");}
         });
+    }
+    void stage(String token){pending=token;clean();}
+    String store(ImageDecoder.Source source)throws IOException{
+        String token=UUID.randomUUID().toString();
+        File out=new File(dir,token);
+        try{
+            Bitmap bitmap=ImageDecoder.decodeBitmap(source,
+                (decoder,info,src)->{
+                    int w=info.getSize().getWidth(),h=info.getSize().getHeight();
+                    double scale=Math.min(1,1024.0/Math.max(w,h));
+                    decoder.setTargetSize(Math.max(1,(int)(w*scale)),Math.max(1,(int)(h*scale)));
+                    decoder.setAllocator(ImageDecoder.ALLOCATOR_SOFTWARE);
+                });
+            dir.mkdirs();
+            try(FileOutputStream stream=new FileOutputStream(out)){
+                if(!bitmap.compress(Bitmap.CompressFormat.JPEG,92,stream))throw new IOException();
+            }finally{bitmap.recycle();}
+            return token;
+        }catch(IOException|RuntimeException e){out.delete();throw e;}
     }
     void clean(){
         File[] files=dir.listFiles();
