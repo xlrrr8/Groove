@@ -157,6 +157,34 @@ public class Home extends Activity {
         }catch(RuntimeException e){Player.error="Could not share this audio file.";}
     }
     public class Bridge {
+        @JavascriptInterface public void pinterest(String text){
+            if(text==null||text.trim().isEmpty()||text.length()>260)return;
+            main.post(()->{
+                if(isDestroyed())return;
+                Uri uri=Uri.parse("https://www.pinterest.com/search/pins/").buildUpon()
+                    .appendQueryParameter("q",text.trim()).build();
+                Intent open=new Intent(Intent.ACTION_VIEW,uri);
+                // A browser-owned Custom Tab keeps web content separate from the local audio bridge.
+                Intent service=new Intent("android.support.customtabs.action.CustomTabsService");
+                for(android.content.pm.ResolveInfo info:getPackageManager().queryIntentServices(service,0)){
+                    if(info.serviceInfo==null||!info.serviceInfo.exported)continue;
+                    Intent tab=new Intent(open).setPackage(info.serviceInfo.packageName);
+                    Bundle options=new Bundle();
+                    options.putBinder("android.support.customtabs.extra.SESSION",null);
+                    tab.putExtras(options);
+                    try{startActivity(tab);return;}catch(ActivityNotFoundException|SecurityException ignored){}
+                }
+                try{startActivity(open);}
+                catch(ActivityNotFoundException|SecurityException e){
+                    android.widget.Toast.makeText(Home.this,"Install a browser to open Pinterest.",android.widget.Toast.LENGTH_LONG).show();
+                }
+            });
+        }
+        @JavascriptInterface public void findCover(long id,int request,String query){
+            main.post(()->{
+                if(!isDestroyed())recognition.search(id,request,query);
+            });
+        }
         @JavascriptInterface public void identify(long id,int request){
             main.post(()->{
                 if(isDestroyed())return;

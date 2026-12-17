@@ -85,6 +85,23 @@ final class Edits {
         Set<Object> used=new HashSet<>(data.getAll().values());
         for(File f:files)if(!drafts.containsKey(f.getName())&&!used.contains(f.getName()))f.delete();
     }
+    private String square(String token,int position)throws IOException{
+        Bitmap image=BitmapFactory.decodeFile(new File(dir,token).getPath());
+        if(image==null)throw new IOException();
+        try{
+            int w=image.getWidth(),h=image.getHeight(),side=Math.min(w,h);
+            if(w==h)return token;
+            float factor=Math.max(0,Math.min(100,position))/100f;
+            Bitmap crop=Bitmap.createBitmap(image,Math.round((w-side)*factor),Math.round((h-side)*factor),side,side);
+            String next=UUID.randomUUID().toString();
+            File target=new File(dir,next);
+            try(FileOutputStream out=new FileOutputStream(target)){
+                if(!crop.compress(Bitmap.CompressFormat.JPEG,94,out))throw new IOException();
+            }catch(IOException e){target.delete();throw e;}
+            finally{crop.recycle();}
+            return next;
+        }finally{image.recycle();}
+    }
     void save(long id,String raw){
         home.worker.execute(()->{
             boolean ok=false;
@@ -107,6 +124,7 @@ final class Edits {
                         boolean remove="original".equals(token);
                         if(!remove&&(!Long.valueOf(id).equals(drafts.get(token))||!new File(dir,token).isFile()))throw new IOException();
                         JSONArray ids=form.getJSONArray("ids");
+                        if(!remove&&form.has("crop"))token=square(token,form.optInt("crop",50));
                         for(int i=0;i<ids.length();i++){
                             long target=ids.getLong(i);
                             if(!known.contains(target))continue;

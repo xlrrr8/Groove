@@ -236,3 +236,19 @@ body{isolation:isolate}
 .coverStrip button[aria-pressed=true] span{color:var(--accent);font-weight:900}
 .recognition #coverChoices label{font-size:15px;margin:9px 0 15px}
 @media(max-height:530px){.coverStrip button{flex-basis:100px}}
+.artSearch #artQuery{display:block;width:100%;height:48px;border-radius:14px;padding:0 12px;background:var(--card);font-size:16px}
+.artSearch #artQuery:focus{outline:2px solid var(--accent)}
+.artSearch p{font-size:14px}
+.artSearch button[data-option=searchArt]{justify-content:center;background:var(--accent);color:var(--bg)}
+.artSearch #coverChoices label,.artSearch #reviewCover[hidden]{display:none}
+.artSearch .coverStrip button span{white-space:normal;overflow-wrap:anywhere;text-align:center;font-size:12px;line-height:1.3}
+.artSearch .coverStrip{align-items:start;margin-bottom:12px}
+.coverSources{display:flex;gap:4px;padding:4px;background:var(--card);border-radius:18px;margin:12px 0}
+.coverSources button{flex:1;font-size:14px;padding:9px 2px;justify-content:center;border-radius:14px;min-height:44px}
+.coverSources button[aria-pressed=true],#pinPanel button,#applePanel button[data-option=searchArt]{background:var(--accent);color:var(--bg)}
+#pinPanel button,#applePanel button[data-option=searchArt],#reviewCover button{width:100%;justify-content:center;gap:9px;padding:13px;border-radius:16px}
+#pinPanel svg,#applePanel svg{width:20px;height:20px;color:inherit}
+#pinStyle{color:inherit;font:inherit;background:var(--card);border:0;padding:10px;width:100%;border-radius:12px}
+.cropControl{display:block;margin:12px 0;color:var(--muted);font-size:14px}
+.cropControl #cropPosition{appearance:auto;width:100%;accent-color:var(--accent);touch-action:pan-y}
+.editTop img.editArt{object-fit:cover}

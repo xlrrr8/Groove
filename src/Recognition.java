@@ -82,6 +82,25 @@ final class Recognition {
   if(task!=null)task.cancel(true);
  }
  void destroy(){cancel();io.shutdownNow();covers.shutdownNow();}
+ void search(long id,int request,String query){
+  cancel();
+  int ticket=generation;
+  if(query==null||query.trim().isEmpty()||query.length()>200){
+   notifyCover(id,request,ticket,"","Enter a title or artist.");
+   return;
+  }
+  task=io.submit(()->{
+   try{
+    List<ArtSources.Choice> matches=CoverSearch.find(query);
+    if(ticket!=generation)return;
+    if(matches.isEmpty())notifyCover(id,request,ticket,"","No matches. Try a shorter title or a different spelling.");
+    else fetchCovers(id,request,ticket,matches);
+   }catch(Exception e){
+    if(ticket==generation)notifyCover(id,request,ticket,"",e instanceof ProtocolException?
+      "Apple search is busy. Try again later.":"Could not reach Apple. Check your connection and retry.");
+   }
+  });
+ }
  void start(long id,int request){
   cancel();
   int ticket=generation;

@@ -565,7 +565,7 @@ document.addEventListener('click',e=>{
  const [k,n]=el.dataset.do.split(':')
  if(k==='edit'){openEditor(tracks.find(t=>t[0]==n));return}
  if(k==='picture'){cmd('picture',draft.id);return}
- if(k==='original'){draft.whole=false;draft.picture='original';drawEditor();return}
+ if(k==='original'){draft.whole=false;delete draft.crop;draft.picture='original';drawEditor();return}
  if(k==='save'){submitTags(false);return}
  if(k==='reset'){
   el.textContent='Tap again to restore this song';el.dataset.do='confirmReset';return
@@ -615,6 +615,26 @@ function drawEditor(){
   const el=$('#'+key);el.value=draft[key]||''
   el.oninput=()=>{draft[key]=el.value;if(key==='artist'){draft.whole=false;scope()}}
  }
+ if(draft.crop!=null){
+  const image=$('.editTop img')
+  const adjust=()=>{
+   if(!image.isConnected||image.naturalWidth===image.naturalHeight||$('#cropPosition'))return
+   const horizontal=image.naturalWidth>image.naturalHeight
+   const label=document.createElement('label')
+   label.className='cropControl'
+   label.innerHTML='Square crop · '+(horizontal?'Left to right':'Top to bottom')+'<input id="cropPosition" type="range" min="0" max="100">'
+   $('#scope').before(label)
+   const range=$('#cropPosition')
+   range.value=draft.crop
+   range.oninput=()=>{
+    draft.crop=+range.value
+    image.style.objectPosition=range.value+'% '+range.value+'%'
+   }
+   range.oninput()
+  }
+  image.onload=adjust
+  if(image.complete)adjust()
+ }
  scope()
 }
 function artistKey(name){
@@ -640,7 +660,7 @@ function scope(){
 function picked(id,token){
  if(page!=='Details'||draft.id!==id)return
  if(!token){$('#feedback').textContent='Could not load this image. Try a different one.';return}
- draft.whole=false;draft.picture=token;drawEditor()
+ draft.whole=false;draft.picture=token;draft.crop=50;drawEditor()
 }
 function submitTags(reset){
  if(!reset&&!(draft.title||'').trim()){$('#title').focus();$('#feedback').textContent='Enter a song title.';return}
@@ -743,7 +763,7 @@ function showOptions(t,details=false){
   html=option('listen','play','Play now')+option('first','first','Play next')+
     (queued?option('unqueue','unqueue','Remove from queue'):option('enqueue','enqueue','Add to queue'))+
     option('favorite','heart',t[6]?'Remove from favorites':'Add to favorites',t[6])+
-    option('editSong','pencil','Edit song')+option('identify','Search','Identify song')+option('album','album','Go to album')+option('artist','artist','Go to artist')+
+    option('editSong','pencil','Edit song')+option('findCover','album','Find Cover')+option('identify','Search','Identify song')+option('album','album','Go to album')+option('artist','artist','Go to artist')+
     option('share','share','Share audio file')+option('details','details','Song details')
  }
  optionsSheet.innerHTML='<div class="sheetBody">'+title+html+'</div>'
@@ -827,7 +847,7 @@ optionsSheet.addEventListener('click',e=>{
 let recognitionSequence=0,recognitionRequest=0,suggestion=null
 function coverResult(id,request,token,source){
  if(!optionsSheet.open||optionId!==id||!suggestion?.loading||suggestion.request!==request)return
- if(!token)suggestion.loading=false
+ if(!token){suggestion.loading=false;suggestion.message=source}
  else if(!suggestion.covers.some(x=>x.token===token)){
   suggestion.covers.push({token,source})
   if(suggestion.chosen===null)suggestion.chosen=token
@@ -838,6 +858,13 @@ function paintCovers(){
  const box=$('#coverChoices')
  if(!box||!suggestion)return
  const {covers,chosen,loading}=suggestion
+ if(suggestion.onlyArt){
+  $('#reviewCover').hidden=!covers.length
+  if(!covers.length){
+   box.innerHTML='<p role="status">'+esc(loading?'Looking for covers…':suggestion.message||'Could not load the artwork. Try another search.')+'</p>'
+   return
+  }
+ }
  const left=box.querySelector('.coverStrip')?.scrollLeft||0
  const enabled=$('#useArtwork')?.checked??true
  box.innerHTML='<div class="choiceTitle"><b>Choose cover</b><small aria-live="polite">'+(loading?'Looking for covers…':covers.length?covers.length+' available':'')+'</small></div>'+
@@ -881,6 +908,49 @@ function recognitionResult(id,request,match,message){
  identifyPanel(t,message||'No match found.')
 }
 function identifyAction(action,t){
+ if(action==='findCover'){
+  optionsSheet.innerHTML='<div class="sheetBody recognition artSearch"><h2>Find Cover</h2>'+
+   '<label for="artQuery">Song title or artist</label><input id="artQuery" type="text" maxlength="200" enterkeyhint="search">'+
+   '<p>Search by text without sending audio or using AudD.</p>'+
+   '<div class="coverSources"><button data-option="apple" aria-pressed="true">Apple Music</button><button data-option="pins" aria-pressed="false">Pinterest</button><button data-option="gallery">Gallery</button></div>'+
+   '<div id="pinPanel" hidden><label for="pinStyle">Artwork style</label><select id="pinStyle"><option value="">Any style</option><option>Aesthetic</option><option>Minimal</option><option>Dark</option><option>Anime</option><option>Vintage</option></select>'+
+   '<p>Open Pinterest with your search text and style. Download an image there, then come back and tap Gallery to crop and save it.</p>'+
+   option('browsePins','Search','Open Pinterest')+'</div><div id="applePanel">'+
+   option('searchArt','Search','Search covers')+'<div id="coverChoices"></div>'+
+   '<div id="reviewCover" hidden>'+option('reviewMatch','pencil','Review in editor')+'</div></div>'+option('close','close','Cancel')+'</div>'
+  const field=$('#artQuery')
+  field.value=[t[1],t[2]].filter(v=>v&&!/^<?unknown( artist)?>?$/i.test(v.trim())).join(' ').slice(0,200)
+  field.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();($('#pinPanel').hidden?$('[data-option=searchArt]'):$('[data-option=browsePins]')).click()}}
+  optionsSheet.scrollTop=0
+  return true
+ }
+ if(action==='gallery'){
+  closeOptions()
+  openEditor(t)
+  cmd('picture',t[0])
+  return true
+ }
+ if(action==='apple'||action==='pins'){
+  $('#pinPanel').hidden=action!=='pins'
+  $('#applePanel').hidden=action!=='apple'
+  for(const key of ['apple','pins'])$('[data-option='+key+']').setAttribute('aria-pressed',String(action===key))
+  return true
+ }
+ if(action==='searchArt'||action==='browsePins'){
+  const field=$('#artQuery'),query=field.value.trim()
+  if(!query){field.focus();field.setCustomValidity('Enter a title or artist.');field.reportValidity();field.oninput=()=>field.setCustomValidity('');return true}
+  field.blur()
+  if(action==='browsePins'){
+   Groove.pinterest([query,'album cover',$('#pinStyle').value].filter(Boolean).join(' '))
+   return true
+  }
+  if(suggestion?.loading&&suggestion.query===query)return true
+  if(suggestion)Groove.keepCover(t[0],'')
+  suggestion={onlyArt:true,query,request:++recognitionSequence,covers:[],chosen:null,loading:true}
+  paintCovers()
+  Groove.findCover(t[0],suggestion.request,query)
+  return true
+ }
  if(action==='artChoice')return true
  if(action==='identify'){identifyPanel(t);return true}
  if(action==='sendClip'){
@@ -891,6 +961,14 @@ function identifyAction(action,t){
   return true
  }
  if(action==='reviewMatch'&&suggestion){
+  if(suggestion.onlyArt){
+   const picture=suggestion.chosen
+   if(!picture)return true
+   closeOptions(picture)
+   draft={id:t[0],title:t[1],artist:t[2],album:t[3],picture,whole:false}
+   go('Details')
+   return true
+  }
   const {title,artist,album,chosen}=suggestion
   const cover=$('#useArtwork')?.checked?chosen:''
   closeOptions(cover||'')

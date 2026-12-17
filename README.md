@@ -20,6 +20,8 @@ Use **Refresh library** in Settings to reload the local Android music index. Ref
 
 ## Single-song recognition
 
+Long-press a song and tap Find Cover. Search Apple Music by title and artist, or open Pinterest with a style such as Minimal or Vintage. For Pinterest, download an available image and return to Gallery in Groove. Adjust the square crop and tap Save changes. Search text goes to the selected service. Find Cover sends no audio and uses no AudD requests. Pinterest may require sign-in. Install Groove.apk over the existing permanent release.
+
 Groove includes **Identify song** in the long-press menu. Choose **Send clip and identify** to send one WAV sample of up to 10 seconds to AudD. Groove selects the clip locally from the first 30 seconds. Groove may fetch up to four cover suggestions from Apple Music, Deezer and the Cover Art Archive. Tap a cover to select it. Dismissing a request ignores late results and cannot retract an upload already sent.
 
 Compare the current song and suggestion, then select **Review in editor**. Uncheck **Use suggested cover** to keep the existing artwork. Only **Save changes** updates the local library. There is no background recognition.

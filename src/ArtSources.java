@@ -21,7 +21,7 @@ final class ArtSources {
             host.equals("cdn-images.dzcdn.net")||host.equals("coverartarchive.org")||
             host.equals("archive.org")||host.endsWith(".archive.org");
     }
-    private static void add(List<Choice> choices,String label,String value){
+    static void add(List<Choice> choices,String label,String value){
         try{
             if(!allowed(new URL(value)))return;
             for(Choice item:choices)if(item.url.equals(value))return;
@@ -80,7 +80,7 @@ final class ArtSources {
             try{
                 c.setInstanceFollowRedirects(false);
                 c.setConnectTimeout(Math.min(6000,ms));c.setReadTimeout(Math.min(8000,ms));
-                c.setRequestProperty("User-Agent","Groove/0.1.19 (https://github.com/xlrrr8/Groove)");
+                c.setRequestProperty("User-Agent","Groove/0.1.21 (https://github.com/xlrrr8/Groove)");
                 int code=c.getResponseCode();
                 if(code>=300&&code<400&&c.getHeaderField("Location")!=null){
                     url=new URL(url,c.getHeaderField("Location"));continue;
