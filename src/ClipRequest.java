@@ -26,7 +26,7 @@ final class ClipRequest {
  static byte[] body(String boundary,byte[] wave)throws IOException{
   ByteArrayOutputStream out=new ByteArrayOutputStream();
   String part="--"+boundary+"\r\nContent-Disposition: form-data; name=";
-  out.write((part+"\"api_token\"\r\n\r\ntest\r\n"+part+"\"return\"\r\n\r\napple_music\r\n"+
+  out.write((part+"\"api_token\"\r\n\r\ntest\r\n"+part+"\"return\"\r\n\r\napple_music,deezer,musicbrainz\r\n"+
     part+"\"file\"; filename=\"sample.wav\"\r\nContent-Type: audio/wav\r\n\r\n").getBytes(StandardCharsets.US_ASCII));
   out.write(wave);
   out.write(("\r\n--"+boundary+"--\r\n").getBytes(StandardCharsets.US_ASCII));

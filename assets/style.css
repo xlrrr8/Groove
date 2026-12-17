@@ -224,3 +224,15 @@ body{isolation:isolate}
 .recognition p,.recognition label{display:block;line-height:1.5;margin:12px 0;overflow-wrap:anywhere}
 .recognition input{width:18px;height:18px;vertical-align:middle;accent-color:var(--accent)}
 .recognition button[data-option=sendClip],.recognition button[data-option=reviewMatch]{background:var(--card);justify-content:center}
+.recognition .matchText{overflow-wrap:anywhere}
+.recognition .matchText p{margin:3px 0 16px}
+.choiceTitle{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.choiceTitle small{margin:0}
+.coverStrip{display:flex;gap:10px;overflow-x:auto;padding:9px 0 3px;scroll-snap-type:x proximity}
+.coverStrip button{display:flex;flex:0 0 38%;min-width:0;flex-direction:column;gap:5px;scroll-snap-align:start;font-size:13px;position:relative}
+.coverStrip img{width:100%;height:auto;aspect-ratio:1;object-fit:contain;background:var(--card);border-radius:14px;border:3px solid transparent}
+.coverStrip button[aria-pressed=true] img{border-color:var(--accent)}
+.coverStrip button[aria-pressed=true]:after{content:'✓';position:absolute;top:7px;right:7px;font-weight:900;color:var(--bg);background:var(--accent);border-radius:50%;height:23px;width:23px;line-height:23px}
+.coverStrip button[aria-pressed=true] span{color:var(--accent);font-weight:900}
+.recognition #coverChoices label{font-size:15px;margin:9px 0 15px}
+@media(max-height:530px){.coverStrip button{flex-basis:100px}}

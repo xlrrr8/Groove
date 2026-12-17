@@ -12,7 +12,7 @@ final class Edits {
     private final Home home;
     private final SharedPreferences data;
     private final File dir;
-    private volatile String pending="";
+    private final Map<String,Long> drafts=new java.util.concurrent.ConcurrentHashMap<>();
     private long editing=-1;
 
     Edits(Home home){
@@ -25,8 +25,9 @@ final class Edits {
     }
     String cover(long id){return field(id,"cover","");}
 
-    WebResourceResponse image(long id,boolean draft) throws IOException {
-        String token=draft?pending:cover(id);
+    WebResourceResponse image(long id,String draft) throws IOException {
+        if(draft!=null&&!Long.valueOf(id).equals(drafts.get(draft)))return null;
+        String token=draft!=null?draft:cover(id);
         if(token.isEmpty())return null;
         File file=new File(dir,token);
         return file.isFile()?new WebResourceResponse("image/jpeg",null,new FileInputStream(file)):null;
@@ -49,12 +50,17 @@ final class Edits {
             try{
                 if(uri==null || !"content".equals(uri.getScheme()))throw new IOException();
                 String token=store(ImageDecoder.createSource(home.getContentResolver(),uri));
-                stage(token);
+                stage(id,token);
                 result(id,token);
             }catch(Exception e){result(id,"");}
         });
     }
-    void stage(String token){pending=token;clean();}
+    void stage(long id,String token){drafts.put(token,id);}
+    void retainDraft(long id,String chosen){
+        for(String token:new HashSet<>(drafts.keySet()))
+            if(Long.valueOf(id).equals(drafts.get(token))&&!token.equals(chosen))drafts.remove(token);
+        clean();
+    }
     String store(ImageDecoder.Source source)throws IOException{
         String token=UUID.randomUUID().toString();
         File out=new File(dir,token);
@@ -77,7 +83,7 @@ final class Edits {
         File[] files=dir.listFiles();
         if(files==null)return;
         Set<Object> used=new HashSet<>(data.getAll().values());
-        for(File f:files)if(!f.getName().equals(pending)&&!used.contains(f.getName()))f.delete();
+        for(File f:files)if(!drafts.containsKey(f.getName())&&!used.contains(f.getName()))f.delete();
     }
     void save(long id,String raw){
         home.worker.execute(()->{
@@ -99,7 +105,7 @@ final class Edits {
                     String token=form.optString("picture","");
                     if(!token.isEmpty()){
                         boolean remove="original".equals(token);
-                        if(!remove&&(!pending.equals(token)||!new File(dir,token).isFile()))throw new IOException();
+                        if(!remove&&(!Long.valueOf(id).equals(drafts.get(token))||!new File(dir,token).isFile()))throw new IOException();
                         JSONArray ids=form.getJSONArray("ids");
                         for(int i=0;i<ids.length();i++){
                             long target=ids.getLong(i);
@@ -109,7 +115,7 @@ final class Edits {
                     }
                 }
                 ok=edit.commit();
-                if(ok){pending="";clean();}
+                if(ok){retainDraft(id,"");}
             }catch(Exception ignored){}
             final boolean saved=ok;
             home.main.post(()->{

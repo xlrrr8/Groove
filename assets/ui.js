@@ -405,7 +405,7 @@ function render(){
  }
  const t=current()
  let html=`<h1>${page}</h1>`
- if(page=='Settings')html+=btn('Editor',null,'pill','Edit covers and song details')+'<h2>Music &amp; Download</h2><p>Indexed audio from both folders and their subfolders on internal storage.</p>'+btn('refreshLibrary',null,'pill','Refresh library')+btn('settings',null,'pill','Android permissions')+'<h2>Groove 0.1.18</h2>'+btn('updates',null,'pill','Check for updates')
+ if(page=='Settings')html+=btn('Editor',null,'pill','Edit covers and song details')+'<h2>Music &amp; Download</h2><p>Indexed audio from both folders and their subfolders on internal storage.</p>'+btn('refreshLibrary',null,'pill','Refresh library')+btn('settings',null,'pill','Android permissions')+'<h2>Groove 0.1.19</h2>'+btn('updates',null,'pill','Check for updates')
  else if(page=='Insights'){
    const [days,ranks,total]=JSON.parse(Groove.insights())
    html+=weekChart(days)+`<h2>Top tracks</h2><p>All time · ${minutes(total)} min</p>`
@@ -718,9 +718,10 @@ function queueList(){
  '<h2>Up next</h2>'+(entries.length?rows(entries):'<p>Hold a song to add it here.</p>')+
  '<h2>Library</h2>'+rows(tracks.filter(t=>!queueIds().includes(t[0])&&t!==current()))
 }
-function closeOptions(){
+function closeOptions(chosen=""){
  if(!optionsSheet.open)return
- if(recognitionRequest)Groove.identify(optionId,0)
+ if(suggestion&&Groove.keepCover)Groove.keepCover(optionId,chosen)
+ else if(recognitionRequest)Groove.identify(optionId,0)
  recognitionRequest=0;suggestion=null
  optionsSheet.close()
  optionId=null
@@ -824,21 +825,51 @@ optionsSheet.addEventListener('click',e=>{
 })
 
 let recognitionSequence=0,recognitionRequest=0,suggestion=null
+function coverResult(id,request,token,source){
+ if(!optionsSheet.open||optionId!==id||!suggestion?.loading||suggestion.request!==request)return
+ if(!token)suggestion.loading=false
+ else if(!suggestion.covers.some(x=>x.token===token)){
+  suggestion.covers.push({token,source})
+  if(suggestion.chosen===null)suggestion.chosen=token
+ }
+ paintCovers()
+}
+function paintCovers(){
+ const box=$('#coverChoices')
+ if(!box||!suggestion)return
+ const {covers,chosen,loading}=suggestion
+ const left=box.querySelector('.coverStrip')?.scrollLeft||0
+ const enabled=$('#useArtwork')?.checked??true
+ box.innerHTML='<div class="choiceTitle"><b>Choose cover</b><small aria-live="polite">'+(loading?'Looking for covers…':covers.length?covers.length+' available':'')+'</small></div>'+
+  (covers.length?'<div class="coverStrip">'+covers.map(({token,source},i)=>
+   '<button data-option="artChoice" data-index="'+i+'" aria-pressed="'+(chosen===token&&enabled)+'"><img alt="" src="/art/'+optionId+'?draft='+encodeURIComponent(token)+'"><span>'+esc(source)+'</span></button>').join('')+
+   '</div><label><input type="checkbox" id="useArtwork" '+(enabled?'checked':'')+'> Use suggested cover</label>':
+   '<p>'+(loading?'You can review the details while covers load.':'No cover found. Your current artwork will stay in place.')+'</p>')
+ const strip=box.querySelector('.coverStrip')
+ if(strip){
+  strip.scrollLeft=left
+  const check=$('#useArtwork')
+  check.onchange=()=>strip.querySelectorAll('button').forEach((button,i)=>button.setAttribute('aria-pressed',String(check.checked&&covers[i].token===suggestion.chosen)))
+  strip.querySelectorAll('button').forEach((button,i)=>button.onclick=()=>{
+   suggestion.chosen=covers[i].token
+   check.checked=true
+   check.onchange()
+  })
+ }
+}
 function identifyPanel(t,message='',busy=false){
  const current='<div class="songHead">'+art(t)+info(t)+'</div>'
- const notice='Send up to 10 seconds of this song to AudD? Groove may also fetch artwork from Apple. Test access is limited to 10 requests a day.'
+ const notice='Send up to 10 seconds of this song to AudD? Groove may fetch covers from Apple Music, Deezer and the Cover Art Archive. Test access is limited to 10 requests a day.'
  let body='<p role="status">'+esc(message||notice)+'</p>'
  if(suggestion){
-  const image=suggestion.picture?'<img alt="Suggested cover" src="/art/'+t[0]+'?draft='+encodeURIComponent(suggestion.picture)+'">':''
-  body='<h2>Suggested details</h2><div class="songHead">'+image+info([t[0],suggestion.title,suggestion.artist||t[2]])+'</div>'+
-   '<p>Album · '+esc(suggestion.album||t[3]||'Unknown')+'</p>'+
-   (image?'<label><input type="checkbox" id="useArtwork" checked> Use suggested cover</label>':'<p>Keeping your current cover.</p>')+
-   option('reviewMatch','pencil','Review in editor')
+  body='<h2>Suggested details</h2><div class="matchText"><b>'+esc(suggestion.title)+'</b><p>'+esc(suggestion.artist||t[2])+' · '+esc(suggestion.album||t[3]||'Unknown')+'</p></div>'+
+   '<div id="coverChoices"></div>'+option('reviewMatch','pencil','Review in editor')
  }else if(!busy){
   if(message)body+='<p>'+notice+'</p>'
   body+=option('sendClip','Search','Send clip and identify')
  }
  optionsSheet.innerHTML='<div class="sheetBody recognition"><h2>Identify song</h2>'+current+body+option('close','close',busy?'Dismiss':'Cancel')+'</div>'
+ if(suggestion)paintCovers()
  optionsSheet.scrollTop=0
 }
 function recognitionResult(id,request,match,message){
@@ -846,10 +877,11 @@ function recognitionResult(id,request,match,message){
  recognitionRequest=0
  const t=tracks.find(t=>t[0]===id)
  if(!t){closeOptions();return}
- suggestion=match?.title?match:null
+ suggestion=match?.title?{...match,request,covers:match.picture?[{token:match.picture,source:'Apple Music'}]:[],chosen:match.picture||null}:null
  identifyPanel(t,message||'No match found.')
 }
 function identifyAction(action,t){
+ if(action==='artChoice')return true
  if(action==='identify'){identifyPanel(t);return true}
  if(action==='sendClip'){
   if(recognitionRequest)return true
@@ -859,9 +891,9 @@ function identifyAction(action,t){
   return true
  }
  if(action==='reviewMatch'&&suggestion){
-  const {title,artist,album,picture}=suggestion
-  const cover=$('#useArtwork')?.checked?picture:''
-  closeOptions()
+  const {title,artist,album,chosen}=suggestion
+  const cover=$('#useArtwork')?.checked?chosen:''
+  closeOptions(cover||'')
   draft={id:t[0],title,artist:artist||t[2],album:album||t[3],picture:cover||'',whole:false}
   go('Details')
   return true

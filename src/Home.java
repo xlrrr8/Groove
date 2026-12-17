@@ -65,7 +65,7 @@ public class Home extends Activity {
                         if(path.startsWith("/art/")){
                             long id=Long.parseLong(path.substring(5));
                             for(Player.Track t:Player.songs)if(t.id==id){
-                                WebResourceResponse custom=req.getUrl().getQueryParameter("original")!=null?null:edits.image(id,req.getUrl().getQueryParameter("draft")!=null);
+                                WebResourceResponse custom=req.getUrl().getQueryParameter("original")!=null?null:edits.image(id,req.getUrl().getQueryParameter("draft"));
                                 
                                 if(custom!=null)return custom;
                                 Bitmap art=getContentResolver().loadThumbnail(t.uri,new Size(600,600),null);
@@ -162,6 +162,13 @@ public class Home extends Activity {
                 if(isDestroyed())return;
                 if(request==0)recognition.cancel();
                 else recognition.start(id,request);
+            });
+        }
+        @JavascriptInterface public void keepCover(long id,String token){
+            main.post(()->{
+                if(isDestroyed())return;
+                recognition.cancel();
+                worker.execute(()->edits.retainDraft(id,token));
             });
         }
         @JavascriptInterface public void saveTags(long id,String raw){edits.save(id,raw);}

@@ -3,7 +3,8 @@ import java.io.*;
 import java.nio.*;
 import java.nio.charset.StandardCharsets;
 import java.net.*;
-import java.util.UUID;
+import java.util.*;
+import java.util.concurrent.*;
 import org.json.*;
 
 final class Recognition {
@@ -32,30 +33,45 @@ final class Recognition {
   }finally{c.disconnect();}
  }
 
- private static byte[] artwork(JSONObject result)throws Exception{
-  JSONObject apple=result.optJSONObject("apple_music");
-  JSONObject art=apple==null?null:apple.optJSONObject("artwork");
-  if(art==null)return null;
-  URL url=new URL(art.optString("url").replace("{w}","1000").replace("{h}","1000"));
-  if(!"https".equals(url.getProtocol())||url.getUserInfo()!=null||url.getPort()!=-1||
-      !url.getHost().matches("is[0-9]+[.]mzstatic[.]com"))return null;
-  HttpURLConnection c=(HttpURLConnection)url.openConnection();
+ private final ExecutorService covers=Executors.newFixedThreadPool(3);
+ private void fetchCovers(long id,int request,int ticket,List<ArtSources.Choice> items)throws Exception{
+  ExecutorCompletionService<byte[]> queue=new ExecutorCompletionService<>(covers);
+  Map<Future<byte[]>,String> tasks=new HashMap<>();
+  Set<String> hashes=new HashSet<>();
   try{
-   c.setInstanceFollowRedirects(false);c.setConnectTimeout(6000);c.setReadTimeout(8000);
-   if(c.getResponseCode()!=200)return null;
-   try(InputStream in=c.getInputStream()){
-    ByteArrayOutputStream out=new ByteArrayOutputStream();
-    byte[] block=new byte[8192];int n;
-    while((n=in.read(block))!=-1){
-     if(Thread.interrupted())throw new InterruptedException();
-     if(out.size()+n>3000000)return null;
-     out.write(block,0,n);
-    }
-    return out.toByteArray();
+   for(ArtSources.Choice item:items){
+    if(ticket!=generation)return;
+    tasks.put(queue.submit(()->ArtSources.download(item)),item.name);
    }
-  }finally{c.disconnect();}
+   long end=System.nanoTime()+TimeUnit.SECONDS.toNanos(18);
+   for(int i=0;i<items.size();i++){
+    Future<byte[]> task=queue.poll(end-System.nanoTime(),TimeUnit.NANOSECONDS);
+    if(task==null||ticket!=generation)break;
+    byte[] bytes;
+    try{bytes=task.get();}catch(ExecutionException ignored){continue;}
+    if(bytes==null||!hashes.add(Arrays.toString(java.security.MessageDigest.getInstance("SHA-256").digest(bytes))))continue;
+    String source=tasks.get(task);
+    home.worker.execute(()->{
+     if(ticket!=generation)return;
+     try{
+      String token=home.edits.store(android.graphics.ImageDecoder.createSource(ByteBuffer.wrap(bytes)));
+      if(ticket!=generation){home.edits.clean();return;}
+      home.edits.stage(id,token);
+      notifyCover(id,request,ticket,token,source);
+     }catch(Exception ignored){}
+    });
+   }
+  }finally{
+   for(Future<?> f:tasks.keySet())f.cancel(true);
+   if(ticket==generation)home.worker.execute(()->notifyCover(id,request,ticket,"",""));
+  }
  }
-
+ private void notifyCover(long id,int request,int ticket,String token,String source){
+  home.main.post(()->{
+   if(ticket!=generation||home.isDestroyed())return;
+   home.view.evaluateJavascript("coverResult("+id+","+request+","+JSONObject.quote(token)+","+JSONObject.quote(source)+")",null);
+  });
+ }
  private final Home home;
  private final java.util.concurrent.ExecutorService io=java.util.concurrent.Executors.newSingleThreadExecutor();
  private java.util.concurrent.Future<?> task;
@@ -65,7 +81,7 @@ final class Recognition {
   generation++;
   if(task!=null)task.cancel(true);
  }
- void destroy(){cancel();io.shutdownNow();}
+ void destroy(){cancel();io.shutdownNow();covers.shutdownNow();}
  void start(long id,int request){
   cancel();
   int ticket=generation;
@@ -97,18 +113,10 @@ final class Recognition {
     String value=result.isNull(key)?"":result.optString(key).trim();
     if(!value.isEmpty()&&value.length()<=500)match.put(key,value);
    }
-   byte[] image=null;
-   try{image=artwork(result);}catch(Exception ignored){}
-   final byte[] cover=image;
-   if(ticket!=generation)return;
-   home.worker.execute(()->{
-    if(ticket!=generation)return;
-    if(cover!=null)try{
-     String token=home.edits.store(android.graphics.ImageDecoder.createSource(ByteBuffer.wrap(cover)));
-     if(ticket==generation){home.edits.stage(token);match.put("picture",token);}
-    }catch(Exception ignored){}
-    finish(track.id,request,ticket,match,"");
-   });
+   List<ArtSources.Choice> choices=ArtSources.choices(result);
+   match.put("loading",!choices.isEmpty());
+   finish(track.id,request,ticket,match,"");
+   if(!choices.isEmpty())fetchCovers(track.id,request,ticket,choices);
   }catch(Exception e){
    if(e.getMessage()!=null&&e.getMessage().startsWith("AudD "))failure=e.getMessage();
    finish(track.id,request,ticket,null,failure);
