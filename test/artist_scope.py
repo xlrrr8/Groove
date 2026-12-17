@@ -12,7 +12,7 @@ with sync_playwright() as p:
   elif f.is_file():r.fulfill(path=f)
   else:r.abort()
  pg.route('**/*',route)
- pg.add_init_script('window.Groove={saveTags:(id,data)=>window.form=JSON.parse(data),send:(...args)=>window.calls.push(args),dark:()=>false,insights:()=>JSON.stringify([[0,2000,600000,1200000,30000,1800000,520000],[[1,300000]],300000])}')
+ pg.add_init_script('window.Groove={identify:(...args)=>window.calls.push(args),saveTags:(id,data)=>window.form=JSON.parse(data),send:(...args)=>window.calls.push(args),dark:()=>false,insights:()=>JSON.stringify([[0,2000,600000,1200000,30000,1800000,520000],[[1,300000]],300000])}')
  pg.goto('https://groove.invalid/index.html')
  pg.evaluate("window.calls=[]")
  js=pg.evaluate
@@ -22,8 +22,27 @@ with sync_playwright() as p:
  assert 'Smart metadata' not in pg.inner_text('main')
  click('refreshLibrary');assert js('calls.at(-1)[0]')=='refreshLibrary'
  js('showOptions(tracks[0])')
- assert 'Identify song' not in pg.inner_text('#songOptions')
- js('closeOptions()')
+ def option(key):pg.locator('[data-option="'+key+'"]').click(timeout=2000)
+ js("calls=[]")
+ option('identify')
+ assert not js('calls.length')
+ option('sendClip')
+ assert js('calls[0]')==[1,1]
+ option('close')
+ assert js('calls[1]')==[1,0]
+ js("showOptions(tracks[0])")
+ option('identify');option('sendClip')
+ js("recognitionResult(1,1,{title:'Old'},'')")
+ assert 'Old' not in pg.inner_text('#songOptions')
+ js("recognitionResult(1,2,null,'No match found.')")
+ assert 'No match' in pg.inner_text('#songOptions')
+ option('sendClip')
+ js("recognitionResult(1,3,{title:'New',picture:'cover'},'')")
+ pg.uncheck('#useArtwork')
+ option('reviewMatch')
+ assert pg.input_value('#title')=='New' and pg.input_value('#artist')=='Ava North'
+ assert js("draft.picture==='' && !draft.whole && !window.form")
+ click('back')
  click('Settings');click('Editor');click('edit:1')
  assert not pg.locator('#whole').count()
  js("picked(1,'chosen')")

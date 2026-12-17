@@ -1,8 +1,8 @@
-name: Publish signed Groove preview
+name: Publish signed Groove release
 on:
   push:
     branches: [main]
-    paths: ['previews/Groove-0.1.16.apk']
+    paths: ['previews/Groove-0.1.18.apk']
   workflow_dispatch:
 permissions:
   contents: write
@@ -14,24 +14,27 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Verify signed preview
+      - name: Verify signed release
         run: |
-          cp previews/Groove-0.1.16.apk Groove.apk
-          echo '0e137255c489ecc18014cad37d0104c38f6e938ebf8d99bf500db8c78a7da24e  Groove.apk' | sha256sum -c -
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs Groove.apk
-      - name: Publish preview to the update feed
+          cp previews/Groove-0.1.18.apk Groove.apk
+          echo 'ca2ae45bb81e961283dc6ede864179d5bad8a953f038b73ebc54a052865273a7  Groove.apk' | sha256sum -c -
+          set -euo pipefail
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          "$tools/apksigner" verify --print-certs Groove.apk | grep -Fx 'Signer #1 certificate SHA-256 digest: a7934500e457b1a3b3392da75b6e0812c21c5bc5a59149a561f9c7e7183382ce'
+          "$tools/aapt2" dump badging Groove.apk | grep -F "package: name='in.xlrrr8.groove' versionCode='20' versionName='0.1.18'"
+      - name: Publish release to the update feed
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create v0.1.16 Groove.apk --target "$GITHUB_SHA" \
-            --title 'Groove 0.1.16 · Apply covers by artist' \
-            --notes 'Choose a cover in the song editor and tick the checkbox to apply it across albums to songs by the same artist. Groove shows how many other songs will change. Changing the artist clears the checkbox. Other song details and original audio files stay untouched. Install Groove.apk over your current signed preview.'
+          gh release create v0.1.18 Groove.apk --target "$GITHUB_SHA" \
+            --title 'Groove 0.1.18 · Lock screen artwork and song identification' \
+            --notes 'First permanent release. Install Groove.apk alongside earlier previews. Keep your old app installed to retain its edits, favorites and listening history. The new app reads your local music after you grant access. Future releases will update this installation. Android media controls now include album artwork. Hold a song and choose Identify song to review a match. Only Send clip and identify uploads up to 10 seconds to AudD and may request artwork from Apple. No automatic recognition scans.'
       - name: Verify Android update feed
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           for attempt in {1..10}; do
-            if gh api "repos/$GITHUB_REPOSITORY/releases/latest" | jq -e --argjson size "$(stat -c%s Groove.apk)" '.tag_name == "v0.1.16" and any(.assets[]; .name == "Groove.apk" and .state == "uploaded" and .size == $size)'; then
+            if gh api "repos/$GITHUB_REPOSITORY/releases/latest" | jq -e --argjson size "$(stat -c%s Groove.apk)" '.tag_name == "v0.1.18" and any(.assets[]; .name == "Groove.apk" and .state == "uploaded" and .size == $size)'; then
               exit 0
             fi
             sleep 3

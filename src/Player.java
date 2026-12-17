@@ -2,6 +2,8 @@ package in.xlrrr8.groove;
 import android.app.*;
 import android.content.*;
 import android.media.*;
+import android.graphics.Bitmap;
+import java.util.concurrent.*;
 import android.media.session.*;
 import android.os.*;
 import android.net.Uri;
@@ -11,8 +13,8 @@ import org.json.*;
 
 public class Player extends Service {
     static class Track {
-        long id; String title,artist; Uri uri;
-        Track(long i,String t,String a,Uri u){id=i;title=t;artist=a;uri=u;}
+        final long id; final String title,artist,album,cover; final Uri uri;
+        Track(long i,String t,String a,String b,String c,Uri u){id=i;title=t;artist=a;album=b;cover=c;uri=u;}
     }
     static volatile List<Track> songs=Collections.emptyList();
     static Player live;
@@ -20,6 +22,10 @@ public class Player extends Service {
     static String error="";
     Track song;
     MediaSession session;
+    private final ExecutorService artwork=Executors.newSingleThreadExecutor();
+    private Future<?> artworkTask;
+    private int revision;
+    private Bitmap cover;
     MediaPlayer mp;
     AudioManager audio;
     AudioFocusRequest focus;
@@ -72,29 +78,56 @@ public class Player extends Service {
             .putLong("total",stats.getLong("total",0)+delta).apply();
     }
     void clear(){
+        ++revision;
+        if(artworkTask!=null)artworkTask.cancel(true);
+        cover=null;
         account(); playing=false; ready=false; seekTarget=-1;
         if(mp!=null){mp.release();mp=null;}
     }
     void fail(){error="Unable to play this file. Try another track.";clear();stopSelf();}
+    private void metadata(){
+        MediaMetadata.Builder info=new MediaMetadata.Builder()
+            .putString(MediaMetadata.METADATA_KEY_TITLE,song.title)
+            .putString(MediaMetadata.METADATA_KEY_ARTIST,song.artist)
+            .putString(MediaMetadata.METADATA_KEY_ALBUM,song.album);
+        if(ready)info.putLong(MediaMetadata.METADATA_KEY_DURATION,mp.getDuration());
+        if(cover!=null)info.putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART,cover);
+        session.setMetadata(info.build());
+    }
+    private void requestCover(){
+        final int ticket=++revision;
+        if(artworkTask!=null)artworkTask.cancel(true);
+        final Track target=song;
+        artworkTask=artwork.submit(()->{
+            Bitmap result=CoverLoader.load(this,target.uri,target.cover);
+            if(result==null||Thread.currentThread().isInterrupted())return;
+            handler.post(()->{
+                // An old decode may finish after a skip, a cover edit or shutdown.
+                if(ticket!=revision||live!=this)return;
+                cover=result;
+                metadata();
+                publish();
+            });
+        });
+    }
     void refreshTags(){
         if(song==null)return;
         for(Track t:songs)if(t.id==song.id){
-            if(t.title.equals(song.title)&&t.artist.equals(song.artist))return;
-            song.title=t.title;song.artist=t.artist;
-            if(ready){
-                session.setMetadata(new MediaMetadata.Builder().putString(MediaMetadata.METADATA_KEY_TITLE,song.title)
-                    .putString(MediaMetadata.METADATA_KEY_ARTIST,song.artist)
-                    .putLong(MediaMetadata.METADATA_KEY_DURATION,mp.getDuration()).build());
-                publish();
-            }
+            boolean changed=!t.cover.equals(song.cover);
+            if(!changed&&t.title.equals(song.title)&&t.artist.equals(song.artist)&&t.album.equals(song.album))return;
+            song=t;
+            if(changed)cover=null;
+            metadata();
+            publish();
+            if(changed)requestCover();
             return;
         }
     }
     void load(Track t){
         clear(); song=t; error="";
-        session.setMetadata(new MediaMetadata.Builder().putString(MediaMetadata.METADATA_KEY_TITLE,t.title)
-            .putString(MediaMetadata.METADATA_KEY_ARTIST,t.artist).build());
+        metadata();
         publish();
+        requestCover();
         mp=new MediaPlayer();
         mp.setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
             .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build());
@@ -103,9 +136,7 @@ public class Player extends Service {
         mp.setOnPreparedListener(p->{
             if(p!=mp)return;
             ready=true;
-            session.setMetadata(new MediaMetadata.Builder().putString(MediaMetadata.METADATA_KEY_TITLE,t.title)
-                .putString(MediaMetadata.METADATA_KEY_ARTIST,t.artist)
-                .putLong(MediaMetadata.METADATA_KEY_DURATION,p.getDuration()).build());
+            metadata();
             resumeMusic();
         });
         mp.setOnCompletionListener(p->{if(mp==p){account();playing=false;
@@ -153,6 +184,9 @@ public class Player extends Service {
             .setState(playing?PlaybackState.STATE_PLAYING:PlaybackState.STATE_PAUSED,
                 position(),playing?1:0).build());
         Notification note=new Notification.Builder(this,"music").setSmallIcon(android.R.drawable.ic_media_play)
+            .setCategory(Notification.CATEGORY_TRANSPORT)
+            .setVisibility(Notification.VISIBILITY_PUBLIC)
+            .setLargeIcon(cover)
             .setContentTitle(song.title).setContentText(song.artist)
             .setContentIntent(PendingIntent.getActivity(this,0,new Intent(this,Home.class).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),PendingIntent.FLAG_IMMUTABLE))
             .setStyle(new Notification.MediaStyle().setMediaSession(session.getSessionToken()).setShowActionsInCompactView(0,1,2))
@@ -162,7 +196,7 @@ public class Player extends Service {
         startForeground(1,note);
     }
     public void onDestroy(){
-        clear();live=null;handler.removeCallbacks(timer);session.release();
+        clear();artwork.shutdownNow();live=null;handler.removeCallbacks(timer);session.release();
         audio.abandonAudioFocusRequest(focus);unregisterReceiver(noisy);super.onDestroy();
     }
 }

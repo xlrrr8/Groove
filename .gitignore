@@ -1,6 +1,11 @@
 build/
-*.jks
 *.p12
+*.keystore
+*.jks
+*password*
+.env*
+
 *.apk
-.env
+*.idsig
+local.properties
 tests/
