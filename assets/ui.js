@@ -405,7 +405,7 @@ function render(){
  }
  const t=current()
  let html=`<h1>${page}</h1>`
- if(page=='Settings')html+=btn('Editor',null,'pill','Edit covers and song details')+'<h2>Music &amp; Download</h2><p>Indexed audio from both folders and their subfolders on internal storage.</p>'+btn('refreshLibrary',null,'pill','Refresh library')+btn('settings',null,'pill','Android permissions')+'<h2>Groove 0.1.16</h2>'+btn('updates',null,'pill','Check for updates')
+ if(page=='Settings')html+=btn('Editor',null,'pill','Edit covers and song details')+'<h2>Music &amp; Download</h2><p>Indexed audio from both folders and their subfolders on internal storage.</p>'+btn('refreshLibrary',null,'pill','Refresh library')+btn('settings',null,'pill','Android permissions')+'<h2>Groove 0.1.17-preview</h2>'+btn('updates',null,'pill','Check for updates')
  else if(page=='Insights'){
    const [days,ranks,total]=JSON.parse(Groove.insights())
    html+=weekChart(days)+`<h2>Top tracks</h2><p>All time · ${minutes(total)} min</p>`

@@ -1,11 +1,11 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="in.xlrrr8.groove" android:versionCode="17" android:versionName="0.1.16">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="in.xlrrr8.groove" android:versionCode="18" android:versionName="0.1.17-preview">
  <uses-sdk android:minSdkVersion="29" android:targetSdkVersion="35"/>
  <uses-permission android:name="android.permission.INTERNET"/>
  <uses-permission android:name="android.permission.READ_MEDIA_AUDIO"/>
  <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32"/>
  <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
  <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"/>
- <application android:theme="@android:style/Theme.Material.NoActionBar" android:allowBackup="false" android:label="Groove" android:icon="@drawable/icon" android:usesCleartextTraffic="false">
+ <application android:theme="@android:style/Theme.Material.NoActionBar" android:allowBackup="false" android:label="Groove Test" android:icon="@drawable/icon" android:usesCleartextTraffic="false">
   <activity android:name=".Home" android:exported="true" android:configChanges="orientation|screenSize|smallestScreenSize|keyboardHidden" android:windowSoftInputMode="adjustResize">
    <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
   </activity>

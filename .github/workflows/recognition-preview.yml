@@ -1,0 +1,57 @@
+name: Groove recognition preview
+on:
+  push:
+    branches: ['prototype/identify-song']
+    paths: ['.github/workflows/recognition-preview.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  apk:
+    if: github.ref == 'refs/heads/prototype/identify-song'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - run: |
+          if [[ ! -f "$ANDROID_HOME/platforms/android-35/android.jar" || ! -x "$ANDROID_HOME/build-tools/35.0.0/aapt2" ]]; then
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-35' 'build-tools;35.0.0'
+          fi
+      - run: |
+          javac -d tests src/Paths.java test/PathsTest.java
+          java -cp tests in.xlrrr8.groove.PathsTest
+          javac -d tests src/Versions.java test/VersionsTest.java
+          java -cp tests in.xlrrr8.groove.VersionsTest
+          javac -d tests src/ClipRequest.java test/ClipRequestTest.java
+          java -cp tests in.xlrrr8.groove.ClipRequestTest
+          node --check assets/ui.js
+      - name: Build preview
+        if: github.ref_type != 'tag'
+        run: |
+          export KEYSTORE="$RUNNER_TEMP/preview.jks" KS_PASS=android PREVIEW=1
+          keytool -genkeypair -keystore "$KEYSTORE" -storepass android -alias preview -keyalg RSA -validity 3650 -dname CN=Preview
+          bash build.sh
+          cp build/Groove.apk Groove-0.1.17-preview.apk
+          sha256sum Groove-0.1.17-preview.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Groove-recognition-preview
+          path: Groove-0.1.17-preview.apk
+  publish:
+    needs: apk
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Groove-recognition-preview
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create recognition-0.1.17-preview Groove-0.1.17-preview.apk --prerelease --target "$GITHUB_SHA" --repo "$GITHUB_REPOSITORY" --title "Groove 0.1.17 • Recognition preview" --notes "Separate test installation. Long-press a song and choose Identify song. Only after confirmation, Groove sends up to 10 seconds to AudD and may request artwork from Apple. Test quota is limited. Review suggestions before saving."

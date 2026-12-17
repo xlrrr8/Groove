@@ -6,7 +6,7 @@ rm -rf build
 mkdir -p build/classes
 "$B/aapt2" compile --dir res -o build/res.zip
 extra=()
-if [[ "${PREVIEW:-0}" == 1 ]]; then extra=(--rename-manifest-package in.xlrrr8.groove.preview); fi
+if [[ "${PREVIEW:-0}" == 1 ]]; then extra=(--rename-manifest-package in.xlrrr8.groove.recognition); fi
 "$B/aapt2" link "${extra[@]}" -I "$A" --manifest AndroidManifest.xml -A assets -o build/app.zip build/res.zip
 if [[ -n "${ECJ:-}" ]]; then
  java -jar "$ECJ" -proc:none -1.8 -warn:none -bootclasspath "$A:$B/core-lambda-stubs.jar" -d build/classes src/*.java
