@@ -19,7 +19,6 @@ import org.json.*;
 public class Home extends Activity {
     WebView view;
     Edits edits;
-    Smart smart;
     Handler main=new Handler(Looper.getMainLooper());
     ExecutorService worker=Executors.newSingleThreadExecutor();
     SharedPreferences prefs;
@@ -27,14 +26,14 @@ public class Home extends Activity {
     String permission=Build.VERSION.SDK_INT>=33?"android.permission.READ_MEDIA_AUDIO":"android.permission.READ_EXTERNAL_STORAGE";
     boolean loaded,active;
     int generation;
-    Runnable refresh=()->scan();
+    Runnable refresh=()->refreshLibrary();
     ContentObserver watcher=new ContentObserver(main){
         public void onChange(boolean b){main.removeCallbacks(refresh);main.postDelayed(refresh,650);}
     };
     Runnable ticker=new Runnable(){public void run(){if(active){state();main.postDelayed(this,600);}}};
     protected void onCreate(Bundle b){
         super.onCreate(b);
-        edits=new Edits(this);smart=new Smart(this);
+        edits=new Edits(this);
         worker.execute(edits::clean);
         prefs=getSharedPreferences("groove",0);
         // Size the WebView itself to the usable window. WebView padding does
@@ -67,7 +66,6 @@ public class Home extends Activity {
                             for(Player.Track t:Player.songs)if(t.id==id){
                                 WebResourceResponse custom=req.getUrl().getQueryParameter("original")!=null?null:edits.image(id,req.getUrl().getQueryParameter("draft")!=null);
                                 
-                                if(custom==null&&!edits.manual(id,"cover")&&req.getUrl().getQueryParameter("v")!=null)custom=smart.image(id);
                                 if(custom!=null)return custom;
                                 Bitmap art=getContentResolver().loadThumbnail(t.uri,new Size(600,600),null);
                                 ByteArrayOutputStream out=new ByteArrayOutputStream();
@@ -83,7 +81,7 @@ public class Home extends Activity {
                 }
                 return new WebResourceResponse("text/plain","UTF-8",null);
             }
-            public void onPageFinished(WebView v,String url){loaded=true;scan();state();}
+            public void onPageFinished(WebView v,String url){loaded=true;refreshLibrary();state();}
         });
         view.addJavascriptInterface(new Bridge(),"Groove");
         view.loadUrl("https://groove.invalid/index.html");
@@ -93,11 +91,11 @@ public class Home extends Activity {
         if(request==82&&result==RESULT_OK&&data!=null)edits.decode(data.getData());
     }
     protected void onResume(){
-        super.onResume();active=true;ticker.run();scan();
+        super.onResume();active=true;ticker.run();refreshLibrary();
         getContentResolver().registerContentObserver(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,true,watcher);
     }
     protected void onPause(){active=false;main.removeCallbacks(ticker);getContentResolver().unregisterContentObserver(watcher);super.onPause();}
-    protected void onDestroy(){generation++;smart.destroy();main.removeCallbacksAndMessages(null);worker.shutdownNow();view.destroy();super.onDestroy();}
+    protected void onDestroy(){generation++;main.removeCallbacksAndMessages(null);worker.shutdownNow();view.destroy();super.onDestroy();}
     @Override public void onBackPressed(){
         view.evaluateJavascript("back()",handled->{
             if("false".equals(handled) && !isFinishing() && !isDestroyed()){
@@ -106,8 +104,8 @@ public class Home extends Activity {
             }
         });
     }
-    public void onRequestPermissionsResult(int r,String[] p,int[] g){scan();}
-    void scan(){
+    public void onRequestPermissionsResult(int r,String[] p,int[] g){refreshLibrary();}
+    void refreshLibrary(){
         if(!loaded||isDestroyed())return;
         int request=++generation;
         if(checkSelfPermission(permission)!=0){
@@ -122,16 +120,16 @@ public class Home extends Activity {
                 while(c.moveToNext()){
                     if(!Paths.accepts(c.getString(4)))continue;
                     long id=c.getLong(0);
-                    String title=edits.field(id,"title",smart.field(id,"title",c.getString(1)));
-                    String artist=edits.field(id,"artist",smart.field(id,"artist",c.getString(2)));
-                    String album=edits.field(id,"album",smart.field(id,"album",c.getString(3)));
+                    String title=edits.field(id,"title",c.getString(1));
+                    String artist=edits.field(id,"artist",c.getString(2));
+                    String album=edits.field(id,"album",c.getString(3));
                     tracks.add(new Player.Track(id,title,artist,ContentUris.withAppendedId(audio,id)));
                     list.put(new JSONArray().put(id).put(title).put(artist).put(album).put(c.getLong(5))
-                        .put(prefs.getLong("recent"+id,0)).put(prefs.getBoolean("fav"+id,false)).put(edits.field(id,"cover",smart.field(id,"cover","")))
+                        .put(prefs.getLong("recent"+id,0)).put(prefs.getBoolean("fav"+id,false)).put(edits.field(id,"cover",""))
                         .put(c.getString(4)+c.getString(6)).put(c.getLong(7)).put(c.getString(8)));
                 }
                 String payload=list.toString();
-                main.post(()->{if(request==generation){Player.songs=tracks;smart.library(list);
+                main.post(()->{if(request==generation){Player.songs=tracks;
                     Set<Long> ids=new HashSet<>();
                     for(Player.Track t:tracks)ids.add(t.id);
                     Player.upNext.retain(ids);
@@ -157,16 +155,6 @@ public class Home extends Activity {
         }catch(RuntimeException e){Player.error="Could not share this audio file.";}
     }
     public class Bridge {
-        @JavascriptInterface public String smartState(){return smart.state();}
-        @JavascriptInterface public void smartAction(String op,long id,String value){
-            main.post(()->{
-                if(isDestroyed())return;
-                if("register".equals(op)||"account".equals(op)||"applications".equals(op)){
-                    try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("https://acoustid.org/"+("register".equals(op)?"new-application":"applications".equals(op)?"my-applications":"api-key"))));}
-                    catch(Exception ignored){Player.error="Open acoustid.org in your browser.";}
-                }else smart.action(op,id,value);
-            });
-        }
         @JavascriptInterface public void saveTags(long id,String raw){edits.save(id,raw);}
         @JavascriptInterface public boolean dark(){return prefs.getBoolean("dark",false);}
         @JavascriptInterface public String insights(){
@@ -194,7 +182,7 @@ public class Home extends Activity {
                     case "grant":requestPermissions(new String[]{permission},1);break;
                     case "settings":startActivity(new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:"+getPackageName())));break;
                     case "updates":Updates.check(Home.this);break;
-                    case "scan":scan();break;
+                    case "refreshLibrary":refreshLibrary();break;
                     case "play":startForegroundService(new Intent(Home.this,Player.class).setAction("play").putExtra("id",n));break;
                     case "seek":if(p!=null)p.seek((int)n);break;
                     case "toggle":if(p!=null){if(p.playing)p.pause();else p.resumeMusic();}break;

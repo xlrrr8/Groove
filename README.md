@@ -1,6 +1,6 @@
 # Groove · Afterglow Sage
 
-A personal Android music player for Android 10 or later. Java handles media, storage and playback. A bundled WebView renders the Sage interface offline with Nunito. Playback works offline. Update checks use GitHub. Smart metadata uses online services when you request a lookup or enable automatic identification.
+A personal Android music player for Android 10 or later. Java handles media, storage and playback. A bundled WebView renders the Sage interface offline with Nunito. Playback works offline. Update checks use GitHub. Song details and artwork come from local files and your manual edits.
 
 ## [Download the latest signed preview](https://github.com/xlrrr8/Groove/releases/latest/download/Groove.apk)
 
@@ -8,19 +8,11 @@ Swipe left or right on the cover or mini player to change tracks. Swipe down on 
 
 Open **Settings → Edit covers and song details** to edit a title, artist or album and choose artwork. You can apply a cover to every track with the same artist across albums. Groove stores these edits privately on the device. Restoring the original details affects only the selected track. Clearing app data or uninstalling removes your edits.
 
-## Smart metadata and song options
+## Song options
 
-Long-press a song to play it next, manage the queue, edit or identify it, open its album or artist, see details or share the original file. Back retraces your steps and restores your search.
+Long-press a song to play it next, manage the queue, edit it, open its album or artist, see details or share the original file. Back retraces your steps and restores your search.
 
-Under **Settings → Smart metadata**, choose **Scan entire library** for existing songs. Turn on **Identify new songs** to check additions when Groove scans your library. Strong matches apply automatically during scans. Review uncertain suggestions before applying them. Manual changes have priority. Use **Undo changes** to remove automatic edits. The Wi-Fi only switch applies to metadata lookups and downloads.
-
-MusicBrainz receives search terms such as titles and artists or recording IDs. For files with missing tags, open **Audio fingerprinting** to register an application and enter your AcoustID application and user keys. Keys stay in private app settings and are sent to AcoustID with the locally generated fingerprint and duration. Groove downloads artwork from the Cover Art Archive, Internet Archive or Deezer. Optional iTunes fallback sends title and artist searches to Apple for text suggestions. Use **Check saved keys** to check AcoustID credentials from your phone. AcoustID free access is for noncommercial use. Chromaprint classifier credits and license are in assets/Chromaprint.txt.
-
-## AudD song recognition
-
-In **Settings → Smart metadata**, turn on **Enable AudD recognition** and confirm audio uploads. Long-press a track and choose **Identify song → Recognize from audio**. When enabled, AudD can also run as a fallback in library scans, including automatic scans if you enable them. Groove sends up to 10 seconds of audio per request to AudD. You can turn off uploads in the same panel.
-
-Groove caps AudD attempts at 10 per local day, including failed requests. Test access requires no account and availability may vary. A personal token is optional and your provider may charge for usage. Strong matches update in-app details and available artwork. Other results wait for review. Original files stay unchanged.
+Use **Refresh library** in Settings to reload the local Android music index. Groove does not upload audio or look up song details online.
 
 ## First launch
 

@@ -18,6 +18,12 @@ with sync_playwright() as p:
  js=pg.evaluate
  js("""library([[1,'S1','Ava North','Sun',100000,0,false],[2,'S2',' AVA  north ','Moon',100000,0,false],[3,'S3','Jay','Sun',100000,0,false],[4,'S4','Ava North','Summer',100000,0,false],[5,'S5','Unknown Artist','Sky',100000,0,false],[6,'S6','Unknown Artist','Sky',100000,0,false]])""")
  def click(k):pg.locator('[data-do="'+k+'"]').first.click(timeout=2000)
+ click('Settings')
+ assert 'Smart metadata' not in pg.inner_text('main')
+ click('refreshLibrary');assert js('calls.at(-1)[0]')=='refreshLibrary'
+ js('showOptions(tracks[0])')
+ assert 'Identify song' not in pg.inner_text('#songOptions')
+ js('closeOptions()')
  click('Settings');click('Editor');click('edit:1')
  assert not pg.locator('#whole').count()
  js("picked(1,'chosen')")

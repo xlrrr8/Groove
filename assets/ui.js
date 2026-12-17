@@ -27,7 +27,6 @@ function library(data,issue=''){
  tracks=data
  if(optionsSheet.open&&!data.some(t=>t[0]===optionId))closeOptions()
  problem=issue
- if(page==='Smart'&&$('.smart details[open]')&&$('#clientKey'))return
  if(page==='Search'&&main.querySelector('input[type=search]'))search()
  else render()
  main.scrollTop=y
@@ -210,7 +209,7 @@ function enter(old,snapshot,carry,reverse){
 // Store view state only. Playback, favorites and library data stay live.
 const trail=[]
 function remember(){
- return {page,filter,period,dayOffset,editSearch,identifyId,
+ return {page,filter,period,dayOffset,editSearch,
   draft:page==='Details'?{...draft}:null,
   query:main.querySelector('input[type=search]')?.value||'',
   y:main.scrollTop,x:$('.tiles')?.scrollLeft||0}
@@ -228,7 +227,6 @@ function go(p,source=null,carry=0,collection=null,restore=null){
   if(collection)filter=collection
  }else{
   filter=restore.filter
-  if(p==='Smart')identifyId=restore.identifyId
   if(p==='Details')draft=restore.draft
   if(p==='Editor')editSearch=restore.editSearch
   if(p==='Insights'){period=restore.period;dayOffset=restore.dayOffset}
@@ -393,13 +391,12 @@ function bar(){
 function header(){
  const tint=page==='Player'&&document.body.classList.contains('tinted')
  document.body.className=(dark?'dark ':'')+(page=='Player'?'player':'')+(tint?' tinted':'')
- $('header').innerHTML=(['Player','Details','Editor','Smart'].includes(page)?btn('back','back'):'')+'<strong>'+(page=='Player'?'':'Groove')+'</strong>'+btn('Settings','more')+btn('theme',dark?'sun':'moon')
+ $('header').innerHTML=(['Player','Details','Editor'].includes(page)?btn('back','back'):'')+'<strong>'+(page=='Player'?'':'Groove')+'</strong>'+btn('Settings','more')+btn('theme',dark?'sun':'moon')
 }
 function render(){
  main.classList.toggle("swipeable",tabs.includes(page))
  if(page!=='Player')document.body.classList.remove('tinted')
  header();bar()
- if(page==='Smart'){drawSmart(JSON.parse(Groove.smartState()));return}
  if(page==='Details'){drawEditor();return}
  if(page==='Editor'){
   main.innerHTML='<h1>Edit music</h1><p>Select a song to edit its details or cover.</p><input type="search" aria-label="Find a song" placeholder="Song, artist or album"><section id="matches"></section>'
@@ -408,7 +405,7 @@ function render(){
  }
  const t=current()
  let html=`<h1>${page}</h1>`
- if(page=='Settings')html+=btn('Smart',null,'pill','Smart metadata')+btn('Editor',null,'pill','Edit covers and song details')+'<h2>Music &amp; Download</h2><p>Indexed audio from both folders and their subfolders on internal storage.</p>'+btn('scan',null,'pill','Refresh library')+btn('settings',null,'pill','Android permissions')+'<h2>Groove 0.1.16</h2>'+btn('updates',null,'pill','Check for updates')
+ if(page=='Settings')html+=btn('Editor',null,'pill','Edit covers and song details')+'<h2>Music &amp; Download</h2><p>Indexed audio from both folders and their subfolders on internal storage.</p>'+btn('refreshLibrary',null,'pill','Refresh library')+btn('settings',null,'pill','Android permissions')+'<h2>Groove 0.1.16</h2>'+btn('updates',null,'pill','Check for updates')
  else if(page=='Insights'){
    const [days,ranks,total]=JSON.parse(Groove.insights())
    html+=weekChart(days)+`<h2>Top tracks</h2><p>All time · ${minutes(total)} min</p>`
@@ -416,7 +413,7 @@ function render(){
    html+=(ranks.filter(([id,v])=>v&&map.has(id)).sort((a,b)=>b[1]-a[1]).slice(0,10).map(([id,v])=>btn('song:'+id,null,'row',art(map.get(id))+info(map.get(id))+`<small>${minutes(v)} min</small>`)).join('')||'<p>Play a track to see it here.</p>')
  }else if(!tracks.length){
    html+='<div class="hero"><b>Afterglow<br>Sessions</b></div><h2>Your music, offline.</h2><p>Groove looks for audio in Music and Download, including subfolders.</p>'
-   html+=problem=='permission'?btn('grant',null,'pill','Allow audio access')+btn('settings',null,'pill','Open permissions'): '<p>No indexed audio found.</p>'+btn('scan',null,'pill','Scan again')
+   html+=problem=='permission'?btn('grant',null,'pill','Allow audio access')+btn('settings',null,'pill','Open permissions'): '<p>No indexed audio found.</p>'+btn('refreshLibrary',null,'pill','Refresh library')
  }else if(page=='Home'){
    const recent=tracks.filter(t=>t[5]).sort((a,b)=>b[5]-a[5])
    html+='<p>Your music, offline.</p>'+btn('mix',null,'hero','<b>Afterglow<br>Sessions<span>YOUR LOCAL MIX</span></b>'+icon('play'))+
@@ -566,8 +563,6 @@ document.addEventListener('click',e=>{
  }
  const el=e.target.closest('button');if(!el)return
  const [k,n]=el.dataset.do.split(':')
- if(k.startsWith('smart')){smartClick(k.slice(5),n,el);return}
- if(k==='Smart'){identifyId=0;go('Smart');return}
  if(k==='edit'){openEditor(tracks.find(t=>t[0]==n));return}
  if(k==='picture'){cmd('picture',draft.id);return}
  if(k==='original'){draft.whole=false;draft.picture='original';drawEditor();return}
@@ -591,7 +586,7 @@ document.addEventListener('click',e=>{
    t[5]=Date.now();cmd('play',t[0]);st=[t[0],false,0,t[4],'',st[5],st[6],queueIds().filter(v=>v!==t[0])];go('Player',el.querySelector('img'))
  }else if(k==='next'||k==='prev')skipTrack(k==='next'?1:-1)
  else if(k=='fav'){let t=current();t[6]=!t[6];cmd('fav',t[0]);el.classList.toggle('on',t[6]);el.innerHTML=icon('heart',t[6]);motion($('[data-do=fav] svg'),[{transform:'scale(.75)'},{transform:'scale(1.32)'},{transform:'none'}],350)}
- else if(k=='scan'){go('Home');cmd(k)}
+ else if(k=='refreshLibrary'){go('Home');cmd(k)}
  else if(/^[A-Z]/.test(k))go(k)
  else cmd(k)
 })
@@ -745,7 +740,7 @@ function showOptions(t,details=false){
   html=option('listen','play','Play now')+option('first','first','Play next')+
     (queued?option('unqueue','unqueue','Remove from queue'):option('enqueue','enqueue','Add to queue'))+
     option('favorite','heart',t[6]?'Remove from favorites':'Add to favorites',t[6])+
-    option('editSong','pencil','Edit song')+option('identify','Search','Identify song')+option('album','album','Go to album')+option('artist','artist','Go to artist')+
+    option('editSong','pencil','Edit song')+option('album','album','Go to album')+option('artist','artist','Go to artist')+
     option('share','share','Share audio file')+option('details','details','Song details')
  }
  optionsSheet.innerHTML='<div class="sheetBody">'+title+html+'</div>'
@@ -806,7 +801,6 @@ optionsSheet.addEventListener('click',e=>{
  if(action==='details'||action==='options'){showOptions(t,action==='details');return}
  closeOptions()
  const id=t[0]
- if(action==='identify'){identifyId=id;go('Smart');return}
  if(action==='editSong'){openEditor(t);return}
  if(action==='listen'){
   t[5]=Date.now();cmd('play',id)
@@ -825,66 +819,3 @@ optionsSheet.addEventListener('click',e=>{
   notifyAction(action==='first'?'Playing next':action==='enqueue'?'Added to queue':'Removed from queue')
  }
 })
-
-let identifyId=0
-function smartProgress(message){
- if(page==='Smart'&&$('#smartStatus'))$('#smartStatus').textContent=message
-}
-function smartUpdate(state){
- if(page!=='Smart')return
- const y=main.scrollTop,hint=$('#songHint')?.value
- drawSmart(state)
- if(hint&&$('#songHint'))$('#songHint').value=hint
- main.scrollTop=y
-}
-function drawSmart(s){
- const selected=tracks.find(t=>t[0]===identifyId)
- const byId=new Map(tracks.map(t=>[t[0],t]))
- const pending=(s.pending||[]).filter(m=>byId.has(m.id)).sort((a,b)=>Number(b.id===identifyId)-Number(a.id===identifyId))
- const done=(s.done||[]).filter(id=>byId.has(id))
- const act=(op,label,id=0,primary=false)=>btn('smart'+op+':'+id,null,'pill'+(primary?' primary':''),label)
- const toggle=(op,label)=>act(op,label+'<span class="switch '+(s[op]?'on':'')+'">'+(s[op]?'On':'Off')+'</span>')
- const card=t=>'<div class="smartTrack">'+art(t)+info(t)+'</div>'
- const keyInput=(id,label,set)=>'<label class="field">'+label+'<input type="password" autocomplete="off" spellcheck="false" maxlength="128" id="'+id+'" placeholder="'+(set?'Saved on this device':'Paste key')+'"></label>'
- main.innerHTML='<div class="smart"><h1>Smart metadata</h1>'+
- '<p>'+(s.key?'Fingerprint lookup with AcoustID':'No keys required for title and artist searches')+'</p>'+
- '<section class="smartPanel">'+(selected?card(selected):'<b>'+tracks.length+' songs in Groove</b>')+
- '<p id="smartStatus" role="status">'+esc(s.status)+'</p>'+
- (!s.running&&(s.key||s.user)?act('verify','Check saved keys'):'')+
- (selected&&!s.running?'<label class="field">Optional search<input id="songHint" type="text" maxlength="180" placeholder="Artist – Song title"></label>':'')+
- (selected&&s.audd&&!s.running?act('listen','Recognize from audio',identifyId,true):'')+
- toggle('fallback','Try iTunes if search fails')+
- '<p class="note">When enabled, iTunes receives title and artist searches if MusicBrainz is unavailable or finds no match. Suggestions are text only and require approval.</p>'+
- (s.running?act('stop','Stop scan'):selected?act('one','Find a match',identifyId,!s.audd):act('all','Scan entire library',0,true))+
- '</section><section class="smartPanel audioPanel"><b>AudD song recognition</b><p class="note">If a search needs help, Groove can send up to 10 seconds of each song to AudD. This includes automatic scans when enabled. Strong matches update details and available covers. You can undo them below.</p>'+
- '<p>'+ (s.personal?'Personal token':'Test access')+' · '+(s.auddUsed||0)+' of 10 requests used today</p>'+
- (s.running?'':s.audd?act('disableAudio','Turn off AudD uploads'):act('enableAudio','Enable AudD recognition',0,true))+
- '<p class="note">Test access needs no account. Service limits may vary. Groove caps usage at 10 attempts daily.</p></section>'+
- '<p class="note">MusicBrainz receives song titles and artists or recording IDs. With keys, AcoustID receives a fingerprint and duration. Only AudD receives audio clips when enabled. Cover downloads use the Cover Art Archive or Deezer.</p>'+
- (pending.length?'<h2>Review matches · '+pending.length+'</h2>'+pending.map(m=>'<section class="smartPanel">'+card(byId.get(m.id))+
- '<p>'+(m.audd?'AudD':m.audio?'Fingerprint':m.itunes?'iTunes · Text only':'Title search')+' · '+(m.sure?'Strong match':'Check this match')+'</p><b>'+esc(m.title)+'</b><p>'+esc([m.artist,m.album].filter(Boolean).join(' · '))+'</p>'+
- (s.running?'':'<div class="smartActions">'+act('apply','Apply',m.id,true)+act('skip','Dismiss',m.id)+'</div>')+'</section>').join(''):'')+
- '<h2>Automatic updates</h2>'+toggle('auto','Identify new songs')+toggle('covers','Fetch album covers')+toggle('wifi','Wi-Fi only')+
- '<p class="note">New songs are checked when Groove scans Music and Download. Library scans apply strong matches and save uncertain ones for review. Manual edits take priority. Files stay unchanged.</p>'+
- '<details><summary>Audio fingerprinting'+(s.key&&s.user?' · Keys saved':' · Set up')+'</summary>'+
- '<p>Use this if a file has no useful title. Groove makes a fingerprint from the sound on your phone. You can skip setup for title searches.</p>'+
- '<p>1. Sign in to AcoustID. Copy the API key beside Groove in Your Applications. Register Groove only if it is missing.</p>'+
- act('applications','Find Groove in Your Applications ↗')+act('register','Register an application ↗')+
- keyInput('clientKey','Application key',s.key)+'<p>2. Open your user key page with the same account and copy your personal key.</p>'+act('account','Get your user key ↗')+
- '<p>3. Paste the user key below and tap Save keys. Keep both private. You can leave saved fields blank.</p>'+
- keyInput('userKey','User key',s.user)+act('keys','Save keys',0,true)+
- (s.key||s.user?act('clear','Remove saved keys'):'')+'</details>'+
- '<details><summary>AudD token · Optional</summary><p>Use your own token if test access runs out. Requests may incur charges on your plan. The local daily cap still applies.</p>'+
- keyInput('auddKey','AudD token',s.personal)+act('saveAudD','Save AudD token')+(s.personal?act('removeAudD','Remove AudD token'):'')+'</details>'+
- (done.length?'<details><summary>Undo changes · '+done.length+'</summary>'+done.map(id=>card(byId.get(id))+act('undo','Undo automatic changes',id)).join('')+'</details>':'')+'</div>'
-}
-function smartClick(op,id,el){
- if(op==='enableAudio'&&!el.dataset.confirm){el.dataset.confirm='yes';el.textContent='Allow sending 10-second clips to AudD';return}
- if(op==='verify'&&($('#userKey')?.value||$('#clientKey')?.value)){notifyAction('Tap Save keys first.');return}
- if(op==='all'||op==='undo'||op==='clear'){
-  if(!el.dataset.confirm){el.dataset.confirm='yes';el.textContent=op==='all'?'Tap again to apply strong matches':'Tap again to confirm';return}
- }
- const value=op==='saveAudD'?$('#auddKey').value.trim():op==='one'?($('#songHint')?.value||''):op==='keys'?$('#clientKey').value.trim()+':'+$('#userKey').value.trim():''
- Groove.smartAction(op,Number(id),value)
- if(['one','listen','all','keys','verify','clear','apply','undo','saveAudD','removeAudD','enableAudio'].includes(op))main.scrollTop=0
-}

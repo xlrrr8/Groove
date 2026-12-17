@@ -23,7 +23,6 @@ final class Edits {
     String field(long id,String key,String original){
         return data.getString(key+id,original==null?"":original);
     }
-    boolean manual(long id,String key){return data.contains(key+id);}
     String cover(long id){return field(id,"cover","");}
 
     WebResourceResponse image(long id,boolean draft) throws IOException {
@@ -104,13 +103,13 @@ final class Edits {
                     }
                 }
                 ok=edit.commit();
-                if(ok){if(form.optBoolean("reset"))home.smart.forget(id);pending="";clean();}
+                if(ok){pending="";clean();}
             }catch(Exception ignored){}
             final boolean saved=ok;
             home.main.post(()->{
                 if(home.isDestroyed())return;
                 home.view.evaluateJavascript("saved("+id+","+saved+")",null);
-                if(saved)home.scan();
+                if(saved)home.refreshLibrary();
             });
         });
     }
