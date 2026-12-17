@@ -128,7 +128,8 @@ public class Home extends Activity {
                     tracks.add(new Player.Track(id,title,artist,album,cover,ContentUris.withAppendedId(audio,id)));
                     list.put(new JSONArray().put(id).put(title).put(artist).put(album).put(c.getLong(5))
                         .put(prefs.getLong("recent"+id,0)).put(prefs.getBoolean("fav"+id,false)).put(cover)
-                        .put(c.getString(4)+c.getString(6)).put(c.getLong(7)).put(c.getString(8)));
+                        .put(c.getString(4)+c.getString(6)).put(c.getLong(7)).put(c.getString(8))
+                        .put(edits.field(id,"releaseDate","")).put(edits.field(id,"genre","")));
                 }
                 String payload=list.toString();
                 main.post(()->{if(request==generation){Player.songs=tracks;
@@ -157,27 +158,12 @@ public class Home extends Activity {
         }catch(RuntimeException e){Player.error="Could not share this audio file.";}
     }
     public class Bridge {
-        @JavascriptInterface public void pinterest(String text){
-            if(text==null||text.trim().isEmpty()||text.length()>260)return;
+        @JavascriptInterface public String installedVersion(){
+            return Updates.installedVersion(Home.this);
+        }
+        @JavascriptInterface public void findSongs(long id,int request,String query){
             main.post(()->{
-                if(isDestroyed())return;
-                Uri uri=Uri.parse("https://www.pinterest.com/search/pins/").buildUpon()
-                    .appendQueryParameter("q",text.trim()).build();
-                Intent open=new Intent(Intent.ACTION_VIEW,uri);
-                // A browser-owned Custom Tab keeps web content separate from the local audio bridge.
-                Intent service=new Intent("android.support.customtabs.action.CustomTabsService");
-                for(android.content.pm.ResolveInfo info:getPackageManager().queryIntentServices(service,0)){
-                    if(info.serviceInfo==null||!info.serviceInfo.exported)continue;
-                    Intent tab=new Intent(open).setPackage(info.serviceInfo.packageName);
-                    Bundle options=new Bundle();
-                    options.putBinder("android.support.customtabs.extra.SESSION",null);
-                    tab.putExtras(options);
-                    try{startActivity(tab);return;}catch(ActivityNotFoundException|SecurityException ignored){}
-                }
-                try{startActivity(open);}
-                catch(ActivityNotFoundException|SecurityException e){
-                    android.widget.Toast.makeText(Home.this,"Install a browser to open Pinterest.",android.widget.Toast.LENGTH_LONG).show();
-                }
+                if(!isDestroyed())recognition.findSongs(id,request,query);
             });
         }
         @JavascriptInterface public void findCover(long id,int request,String query){

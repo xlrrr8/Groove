@@ -243,12 +243,23 @@ body{isolation:isolate}
 .artSearch #coverChoices label,.artSearch #reviewCover[hidden]{display:none}
 .artSearch .coverStrip button span{white-space:normal;overflow-wrap:anywhere;text-align:center;font-size:12px;line-height:1.3}
 .artSearch .coverStrip{align-items:start;margin-bottom:12px}
-.coverSources{display:flex;gap:4px;padding:4px;background:var(--card);border-radius:18px;margin:12px 0}
-.coverSources button{flex:1;font-size:14px;padding:9px 2px;justify-content:center;border-radius:14px;min-height:44px}
-.coverSources button[aria-pressed=true],#pinPanel button,#applePanel button[data-option=searchArt]{background:var(--accent);color:var(--bg)}
-#pinPanel button,#applePanel button[data-option=searchArt],#reviewCover button{width:100%;justify-content:center;gap:9px;padding:13px;border-radius:16px}
-#pinPanel svg,#applePanel svg{width:20px;height:20px;color:inherit}
-#pinStyle{color:inherit;font:inherit;background:var(--card);border:0;padding:10px;width:100%;border-radius:12px}
+#applePanel button[data-option=searchArt]{background:var(--accent);color:var(--bg)}
+#applePanel button[data-option=gallery]{background:var(--card);margin-top:8px}
+#applePanel>button,#reviewCover button{width:100%;justify-content:center;gap:9px;padding:13px;border-radius:16px}
+#applePanel svg{width:20px;height:20px;color:inherit}
 .cropControl{display:block;margin:12px 0;color:var(--muted);font-size:14px}
 .cropControl #cropPosition{appearance:auto;width:100%;accent-color:var(--accent);touch-action:pan-y}
 .editTop img.editArt{object-fit:cover}
+.songLookup button[data-option=lookupSongs],#songReview button{border-radius:15px;background:var(--accent);color:var(--bg);width:100%;padding:12px}
+.songLookup button[data-option=lookupSongs] svg,#songReview button svg{color:inherit;width:20px;height:20px}
+.songLookup button[data-option=useFile]{font-size:14px;color:var(--accent);min-height:40px}
+#songMatches button{width:100%;padding:9px;gap:12px;text-align:left;justify-content:flex-start;overflow-wrap:anywhere;border-radius:16px}
+#songMatches button[aria-pressed=true]{background:var(--card);box-shadow:inset 0 0 0 2px var(--accent)}
+#songMatches small,#songReview small{display:block;color:var(--muted);font-weight:500;font-size:13px}
+#songMatches .matchArt{display:grid;place-items:center;background:var(--card);border-radius:12px;flex:0 0 58px;height:58px}
+.matchArt svg{width:24px;height:24px}
+.matchArt img{width:58px;height:58px;object-fit:cover;border-radius:12px}
+#songReview h2{margin-top:22px}
+#songReview label{display:flex;align-items:center;gap:12px;margin:0;min-height:48px;padding:6px 0}
+#songReview input{flex:none}
+#songArt{color:var(--muted);margin:10px 0;font-size:14px}

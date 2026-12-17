@@ -11,11 +11,21 @@ final class Updates {
     private static final String API = "https://api.github.com/repos/xlrrr8/Groove/releases/latest";
     private static final String ASSETS = "https://github.com/xlrrr8/Groove/releases/download/";
 
+    static String installedVersion(Activity a) {
+        try {
+            String version = a.getPackageManager().getPackageInfo(a.getPackageName(),0).versionName;
+            return version == null ? "" : version;
+        } catch (android.content.pm.PackageManager.NameNotFoundException e) {
+            return "";
+        }
+    }
+
     static void check(Activity a) {
         new Thread(() -> {
             HttpURLConnection connection = null;
             try {
-                String installed = a.getPackageManager().getPackageInfo(a.getPackageName(),0).versionName;
+                String installed = installedVersion(a);
+                if(installed.isEmpty())throw new IOException();
                 connection = (HttpURLConnection)new URL(API).openConnection();
                 connection.setConnectTimeout(8000);
                 connection.setReadTimeout(10000);
@@ -47,7 +57,7 @@ final class Updates {
                     JSONObject file = files.getJSONObject(i);
                     if ("Groove.apk".equals(file.optString("name")) && file.optLong("size")>0
                             && "uploaded".equals(file.optString("state"))) {
-                        show(a,"Groove "+tag+" is available. Download to your phone?",tag);
+                        show(a,"Installed Groove "+installed+". Update to "+tag+"?",tag);
                         return;
                     }
                 }

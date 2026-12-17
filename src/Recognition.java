@@ -34,7 +34,7 @@ final class Recognition {
  }
 
  private final ExecutorService covers=Executors.newFixedThreadPool(3);
- private void fetchCovers(long id,int request,int ticket,List<ArtSources.Choice> items)throws Exception{
+ private void fetchCovers(long id,int request,int ticket,List<ArtSources.Choice> items,boolean perRecording)throws Exception{
   ExecutorCompletionService<byte[]> queue=new ExecutorCompletionService<>(covers);
   Map<Future<byte[]>,String> tasks=new HashMap<>();
   Set<String> hashes=new HashSet<>();
@@ -49,7 +49,7 @@ final class Recognition {
     if(task==null||ticket!=generation)break;
     byte[] bytes;
     try{bytes=task.get();}catch(ExecutionException ignored){continue;}
-    if(bytes==null||!hashes.add(Arrays.toString(java.security.MessageDigest.getInstance("SHA-256").digest(bytes))))continue;
+    if(bytes==null||(!perRecording&&!hashes.add(Arrays.toString(java.security.MessageDigest.getInstance("SHA-256").digest(bytes)))))continue;
     String source=tasks.get(task);
     home.worker.execute(()->{
      if(ticket!=generation)return;
@@ -82,6 +82,29 @@ final class Recognition {
   if(task!=null)task.cancel(true);
  }
  void destroy(){cancel();io.shutdownNow();covers.shutdownNow();}
+ void findSongs(long id,int request,String query){
+  cancel();
+  int ticket=generation;
+  task=io.submit(()->{
+   try{
+    if(query==null||query.trim().isEmpty()||query.length()>200)throw new IOException();
+    List<ArtSources.Choice> covers=new ArrayList<>();
+    JSONArray songs=CoverSearch.songs(CoverSearch.request(query),covers);
+    if(ticket!=generation)return;
+    songResult(id,request,ticket,songs,songs.length()==0?"No matches. Try a shorter title or add the artist.":"");
+    if(!covers.isEmpty())fetchCovers(id,request,ticket,covers,true);
+   }catch(Exception e){
+    if(ticket==generation)songResult(id,request,ticket,new JSONArray(),e instanceof ProtocolException?
+     "Apple search is busy. Try again later.":"Search failed. Check your connection and retry.");
+   }
+  });
+ }
+ private void songResult(long id,int request,int ticket,JSONArray songs,String message){
+  home.main.post(()->{
+   if(ticket!=generation||home.isDestroyed())return;
+   home.view.evaluateJavascript("songResults("+id+","+request+","+songs+","+JSONObject.quote(message)+")",null);
+  });
+ }
  void search(long id,int request,String query){
   cancel();
   int ticket=generation;
@@ -94,7 +117,7 @@ final class Recognition {
     List<ArtSources.Choice> matches=CoverSearch.find(query);
     if(ticket!=generation)return;
     if(matches.isEmpty())notifyCover(id,request,ticket,"","No matches. Try a shorter title or a different spelling.");
-    else fetchCovers(id,request,ticket,matches);
+    else fetchCovers(id,request,ticket,matches,false);
    }catch(Exception e){
     if(ticket==generation)notifyCover(id,request,ticket,"",e instanceof ProtocolException?
       "Apple search is busy. Try again later.":"Could not reach Apple. Check your connection and retry.");
@@ -135,7 +158,7 @@ final class Recognition {
    List<ArtSources.Choice> choices=ArtSources.choices(result);
    match.put("loading",!choices.isEmpty());
    finish(track.id,request,ticket,match,"");
-   if(!choices.isEmpty())fetchCovers(track.id,request,ticket,choices);
+   if(!choices.isEmpty())fetchCovers(track.id,request,ticket,choices,false);
   }catch(Exception e){
    if(e.getMessage()!=null&&e.getMessage().startsWith("AudD "))failure=e.getMessage();
    finish(track.id,request,ticket,null,failure);

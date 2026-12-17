@@ -80,7 +80,7 @@ final class ArtSources {
             try{
                 c.setInstanceFollowRedirects(false);
                 c.setConnectTimeout(Math.min(6000,ms));c.setReadTimeout(Math.min(8000,ms));
-                c.setRequestProperty("User-Agent","Groove/0.1.21 (https://github.com/xlrrr8/Groove)");
+                c.setRequestProperty("User-Agent","Groove (https://github.com/xlrrr8/Groove)");
                 int code=c.getResponseCode();
                 if(code>=300&&code<400&&c.getHeaderField("Location")!=null){
                     url=new URL(url,c.getHeaderField("Location"));continue;

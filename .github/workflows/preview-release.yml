@@ -2,7 +2,7 @@ name: Publish signed Groove release
 on:
   push:
     branches: [main]
-    paths: ['previews/Groove-0.1.21.apk']
+    paths: ['previews/Groove-0.1.23.apk']
   workflow_dispatch:
 permissions:
   contents: write
@@ -16,25 +16,25 @@ jobs:
           persist-credentials: false
       - name: Verify signed release
         run: |
-          cp previews/Groove-0.1.21.apk Groove.apk
-          echo '22a614562ae56036c350a4cfcdfaf8b4ab2568377121b124308b6cf38e7f2852  Groove.apk' | sha256sum -c -
+          cp previews/Groove-0.1.23.apk Groove.apk
+          echo '06dd2e1750c3ff81af30b0cf6c3aa46766286031928c5bc60d0acbcf53ff67c9  Groove.apk' | sha256sum -c -
           set -euo pipefail
           tools="$ANDROID_HOME/build-tools/35.0.0"
           "$tools/apksigner" verify --print-certs Groove.apk | grep -Fx 'Signer #1 certificate SHA-256 digest: a7934500e457b1a3b3392da75b6e0812c21c5bc5a59149a561f9c7e7183382ce'
-          "$tools/aapt2" dump badging Groove.apk | grep -F "package: name='in.xlrrr8.groove' versionCode='23' versionName='0.1.21'"
+          "$tools/aapt2" dump badging Groove.apk | grep -F "package: name='in.xlrrr8.groove' versionCode='25' versionName='0.1.23'"
       - name: Publish release to the update feed
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create v0.1.21 Groove.apk --target "$GITHUB_SHA" \
-            --title 'Groove 0.1.21 · Find Cover with Apple Music, Pinterest and Gallery' \
-            --notes 'Long-press a song and tap Find Cover. Search Apple Music by title and artist, or open Pinterest with a style such as Minimal or Vintage. For Pinterest, download an available image and return to Gallery in Groove. Adjust the square crop and tap Save changes. Search text goes to the selected service. Find Cover sends no audio and uses no AudD requests. Pinterest may require sign-in. Install Groove.apk over the existing permanent release.'
+          gh release create v0.1.23 Groove.apk --target "$GITHUB_SHA" \
+            --title 'Groove 0.1.23 · Find Song Details' \
+            --notes 'Long-press a song and choose Find Song Details. Search Apple Music by title or filename, compare up to six recordings and choose which fields to save in Groove. Search sends text to Apple without audio or AudD requests. Find Cover retains Apple Music and Gallery with square cropping. Pinterest has been removed. Settings now shows the installed Android app version. Install Groove.apk directly over v0.1.21 or v0.1.22.'
       - name: Verify Android update feed
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           for attempt in {1..10}; do
-            if gh api "repos/$GITHUB_REPOSITORY/releases/latest" | jq -e --argjson size "$(stat -c%s Groove.apk)" '.tag_name == "v0.1.21" and any(.assets[]; .name == "Groove.apk" and .state == "uploaded" and .size == $size)'; then
+            if gh api "repos/$GITHUB_REPOSITORY/releases/latest" | jq -e --argjson size "$(stat -c%s Groove.apk)" '.tag_name == "v0.1.23" and any(.assets[]; .name == "Groove.apk" and .state == "uploaded" and .size == $size)'; then
               exit 0
             fi
             sleep 3

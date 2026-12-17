@@ -405,7 +405,7 @@ function render(){
  }
  const t=current()
  let html=`<h1>${page}</h1>`
- if(page=='Settings')html+=btn('Editor',null,'pill','Edit covers and song details')+'<h2>Music &amp; Download</h2><p>Indexed audio from both folders and their subfolders on internal storage.</p>'+btn('refreshLibrary',null,'pill','Refresh library')+btn('settings',null,'pill','Android permissions')+'<h2>Groove 0.1.19</h2>'+btn('updates',null,'pill','Check for updates')
+ if(page=='Settings')html+=btn('Editor',null,'pill','Edit covers and song details')+'<h2>Music &amp; Download</h2><p>Indexed audio from both folders and their subfolders on internal storage.</p>'+btn('refreshLibrary',null,'pill','Refresh library')+btn('settings',null,'pill','Android permissions')+'<h2>Groove '+esc(Groove.installedVersion?.()||'')+'</h2>'+btn('updates',null,'pill','Check for updates')
  else if(page=='Insights'){
    const [days,ranks,total]=JSON.parse(Groove.insights())
    html+=weekChart(days)+`<h2>Top tracks</h2><p>All time · ${minutes(total)} min</p>`
@@ -606,12 +606,14 @@ function openEditor(t){
 function drawEditor(){
  const t=tracks.find(t=>t[0]===draft.id)
  if(!t){main.innerHTML='<p>Track unavailable.</p>'+btn('Editor',null,'pill','Back to songs');return}
+ draft.releaseDate??=t[11]||''
+ draft.genre??=t[12]||''
  const pic=draft.picture==='original'?'<img class="editArt" alt="" src="/art/'+draft.id+'?original=1">':
  draft.picture?'<img class="editArt" alt="" src="/art/'+draft.id+'?draft='+encodeURIComponent(draft.picture)+'">':art(t,'editArt')
  main.innerHTML='<h1>Song details</h1><div class="editTop">'+pic+'<div>'+btn('picture',null,'pill','Choose cover')+btn('original',null,'pill','Use original art')+'</div></div>'+
- '<div id="scope"></div>'+['title','artist','album'].map(k=>'<label class="field">'+k+'<input maxlength="500" type="text" id="'+k+'"></label>').join('')+
+ '<div id="scope"></div>'+songFields.map(([k,label])=>'<label class="field">'+label+'<input maxlength="500" type="text" id="'+k+'"></label>').join('')+
  '<p class="note">Changes stay in Groove. Original files are untouched.</p>'+btn('save',null,'pill primary','Save changes')+btn('reset',null,'pill','Restore original details and cover')+'<p id="feedback" role="status"></p>'
- for(const key of ['title','artist','album']){
+ for(const [key] of songFields){
   const el=$('#'+key);el.value=draft[key]||''
   el.oninput=()=>{draft[key]=el.value;if(key==='artist'){draft.whole=false;scope()}}
  }
@@ -757,13 +759,13 @@ function showOptions(t,details=false){
  const title='<div class="songHead">'+art(t)+info(t)+'<button data-option="close" aria-label="Close">'+icon('close')+'</button></div>'
  let html=''
  if(details){
-  const labels=[['Title',t[1]],['Artist',t[2]],['Album',t[3]],['Duration',time(t[4])],['File',t[8]],['Size',t[9]?(t[9]/1048576).toFixed(2)+' MB':''],['Format',t[10]]]
+  const labels=[['Title',t[1]],['Artist',t[2]],['Album',t[3]],['Release date',t[11]],['Genre',t[12]],['Duration',time(t[4])],['File',t[8]],['Size',t[9]?(t[9]/1048576).toFixed(2)+' MB':''],['Format',t[10]]]
   html='<dl>'+labels.map(([k,v])=>'<dt>'+k+'</dt><dd>'+esc(v||'Unknown')+'</dd>').join('')+'</dl>'+option('options','back','Back to options')
  }else{
   html=option('listen','play','Play now')+option('first','first','Play next')+
     (queued?option('unqueue','unqueue','Remove from queue'):option('enqueue','enqueue','Add to queue'))+
     option('favorite','heart',t[6]?'Remove from favorites':'Add to favorites',t[6])+
-    option('editSong','pencil','Edit song')+option('findCover','album','Find Cover')+option('identify','Search','Identify song')+option('album','album','Go to album')+option('artist','artist','Go to artist')+
+    option('editSong','pencil','Edit song')+option('findSongs','Search','Find Song Details')+option('findCover','album','Find Cover')+option('identify','Search','Identify song')+option('album','album','Go to album')+option('artist','artist','Go to artist')+
     option('share','share','Share audio file')+option('details','details','Song details')
  }
  optionsSheet.innerHTML='<div class="sheetBody">'+title+html+'</div>'
@@ -822,7 +824,7 @@ optionsSheet.addEventListener('click',e=>{
  const t=tracks.find(t=>t[0]===optionId)
  if(action==='close'||!t){closeOptions();return}
  if(action==='details'||action==='options'){showOptions(t,action==='details');return}
- if(identifyAction(action,t))return
+ if(songAction(action,t)||identifyAction(action,t))return
  closeOptions()
  const id=t[0]
  if(action==='editSong'){openEditor(t);return}
@@ -847,6 +849,12 @@ optionsSheet.addEventListener('click',e=>{
 let recognitionSequence=0,recognitionRequest=0,suggestion=null
 function coverResult(id,request,token,source){
  if(!optionsSheet.open||optionId!==id||!suggestion?.loading||suggestion.request!==request)return
+ if(suggestion.songs){
+  if(!token)suggestion.loading=false
+  else for(const row of suggestion.rows)if(row.art===source)row.picture=token
+  updateSongArt()
+  return
+ }
  if(!token){suggestion.loading=false;suggestion.message=source}
  else if(!suggestion.covers.some(x=>x.token===token)){
   suggestion.covers.push({token,source})
@@ -907,20 +915,90 @@ function recognitionResult(id,request,match,message){
  suggestion=match?.title?{...match,request,covers:match.picture?[{token:match.picture,source:'Apple Music'}]:[],chosen:match.picture||null}:null
  identifyPanel(t,message||'No match found.')
 }
+const songFields=[['title','Title'],['artist','Artist'],['album','Album'],['releaseDate','Release date'],['genre','Genre']]
+function songResults(id,request,rows,message){
+ if(!optionsSheet.open||optionId!==id||!suggestion?.songs||suggestion.request!==request)return
+ suggestion.rows=rows
+ suggestion.loading=rows.some(row=>row.art!=='')
+ $('#songStatus').textContent=message||'Choose a recording to review its details.'
+ $('#songMatches').innerHTML=rows.map((row,i)=>
+  '<button data-option="match'+i+'" aria-pressed="false"><span class="matchArt">'+icon('album')+'</span><span><b>'+esc(row.title)+'</b><small>'+esc(row.artist)+'</small><small>'+esc([row.album,row.releaseDate.slice(0,4)].filter(Boolean).join(' · '))+'</small></span></button>').join('')
+}
+function updateSongArt(){
+ const {rows,selected,loading}=suggestion
+ rows.forEach((row,i)=>{
+  const box=$('[data-option=match'+i+'] .matchArt')
+  if(row.picture&&!box.querySelector('img'))box.innerHTML='<img alt="" src="/art/'+optionId+'?draft='+encodeURIComponent(row.picture)+'">'
+ })
+ const row=rows[selected],slot=$('#songArt')
+ if(!row||!slot||$('#includePicture'))return
+ if(row.picture)slot.innerHTML='<label><input type="checkbox" id="includePicture"> Replace my cover</label>'
+ else slot.textContent=row.art&&loading?'Loading cover…':'Current cover will be kept.'
+}
+function songAction(action,t){
+ if(action==='findSongs'){
+  const file=(t[8]||'').split('/').pop().replace(/\.[^.]+$/,'').replace(/_/g,' ').trim()
+  optionsSheet.innerHTML='<div class="sheetBody recognition artSearch songLookup"><h2>Find Song Details</h2>'+
+   '<label for="artQuery">Song title, artist or filename</label><input id="artQuery" type="text" maxlength="200" enterkeyhint="search">'+
+   (file?option('useFile','pencil','Use filename'):'')+
+   '<p>Only your search text goes to Apple. No audio or AudD requests.</p>'+
+   option('lookupSongs','Search','Search Apple Music')+'<p role="status" id="songStatus"></p><div id="songMatches"></div><div id="songReview"></div>'+option('close','close','Cancel')+'</div>'
+  const field=$('#artQuery')
+  field.value=(t[1]||file).slice(0,200)
+  field.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();$('[data-option=lookupSongs]').click()}}
+  field.oninput=()=>{
+   if(suggestion){Groove.keepCover(t[0],'');suggestion=null}
+   for(const id of ['songMatches','songReview','songStatus'])$('#'+id).textContent=''
+  }
+  if(file)$('[data-option=useFile]').onclick=()=>{field.value=file.slice(0,200);field.oninput();field.focus()}
+  optionsSheet.scrollTop=0
+  return true
+ }
+ if(action==='useFile')return true
+ if(action==='lookupSongs'){
+  const field=$('#artQuery'),query=field.value.trim()
+  if(!query){$('#songStatus').textContent='Enter a song title or filename.';field.focus();return true}
+  if(suggestion?.loading&&suggestion.query===query)return true
+  field.blur();field.oninput()
+  suggestion={songs:true,query,loading:true,request:++recognitionSequence,rows:[]}
+  $('#songStatus').textContent='Searching Apple Music…'
+  Groove.findSongs(t[0],suggestion.request,query)
+  return true
+ }
+ if(/^match\d+$/.test(action)&&suggestion?.songs){
+  const i=Number(action.slice(5)),row=suggestion.rows[i]
+  suggestion.selected=i
+  $('#songMatches').querySelectorAll('button').forEach((b,j)=>b.setAttribute('aria-pressed',String(i===j)))
+  const review=$('#songReview')
+  review.innerHTML='<h2>Choose details to update</h2>'+songFields.filter(([key])=>row[key]).map(([key,label])=>
+   '<label><input type="checkbox" checked id="include_'+key+'"><span><small>'+label+'</small>'+esc(row[key])+'</span></label>').join('')+
+   '<div id="songArt"></div>'+option('applySong','pencil','Review in editor')
+  updateSongArt()
+  review.scrollIntoView({block:'nearest'})
+  return true
+ }
+ if(action==='applySong'&&suggestion?.songs){
+  const row=suggestion.rows[suggestion.selected]
+  const picture=$('#includePicture')?.checked?row.picture:''
+  draft={id:t[0],title:t[1],artist:t[2],album:t[3],releaseDate:t[11]||'',genre:t[12]||'',picture,whole:false}
+  for(const [key] of songFields)if($('#include_'+key)?.checked)draft[key]=row[key]
+  closeOptions(picture);go('Details')
+  return true
+ }
+ return false
+}
+
 function identifyAction(action,t){
  if(action==='findCover'){
   optionsSheet.innerHTML='<div class="sheetBody recognition artSearch"><h2>Find Cover</h2>'+
    '<label for="artQuery">Song title or artist</label><input id="artQuery" type="text" maxlength="200" enterkeyhint="search">'+
    '<p>Search by text without sending audio or using AudD.</p>'+
-   '<div class="coverSources"><button data-option="apple" aria-pressed="true">Apple Music</button><button data-option="pins" aria-pressed="false">Pinterest</button><button data-option="gallery">Gallery</button></div>'+
-   '<div id="pinPanel" hidden><label for="pinStyle">Artwork style</label><select id="pinStyle"><option value="">Any style</option><option>Aesthetic</option><option>Minimal</option><option>Dark</option><option>Anime</option><option>Vintage</option></select>'+
-   '<p>Open Pinterest with your search text and style. Download an image there, then come back and tap Gallery to crop and save it.</p>'+
-   option('browsePins','Search','Open Pinterest')+'</div><div id="applePanel">'+
-   option('searchArt','Search','Search covers')+'<div id="coverChoices"></div>'+
+   '<div id="applePanel">'+
+   option('searchArt','Search','Search Apple Music')+option('gallery','album','Choose from Gallery')+'<div id="coverChoices"></div>'+
    '<div id="reviewCover" hidden>'+option('reviewMatch','pencil','Review in editor')+'</div></div>'+option('close','close','Cancel')+'</div>'
   const field=$('#artQuery')
   field.value=[t[1],t[2]].filter(v=>v&&!/^<?unknown( artist)?>?$/i.test(v.trim())).join(' ').slice(0,200)
-  field.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();($('#pinPanel').hidden?$('[data-option=searchArt]'):$('[data-option=browsePins]')).click()}}
+  field.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();$('[data-option=searchArt]').click()}}
   optionsSheet.scrollTop=0
   return true
  }
@@ -930,20 +1008,10 @@ function identifyAction(action,t){
   cmd('picture',t[0])
   return true
  }
- if(action==='apple'||action==='pins'){
-  $('#pinPanel').hidden=action!=='pins'
-  $('#applePanel').hidden=action!=='apple'
-  for(const key of ['apple','pins'])$('[data-option='+key+']').setAttribute('aria-pressed',String(action===key))
-  return true
- }
- if(action==='searchArt'||action==='browsePins'){
+ if(action==='searchArt'){
   const field=$('#artQuery'),query=field.value.trim()
   if(!query){field.focus();field.setCustomValidity('Enter a title or artist.');field.reportValidity();field.oninput=()=>field.setCustomValidity('');return true}
   field.blur()
-  if(action==='browsePins'){
-   Groove.pinterest([query,'album cover',$('#pinStyle').value].filter(Boolean).join(' '))
-   return true
-  }
   if(suggestion?.loading&&suggestion.query===query)return true
   if(suggestion)Groove.keepCover(t[0],'')
   suggestion={onlyArt:true,query,request:++recognitionSequence,covers:[],chosen:null,loading:true}

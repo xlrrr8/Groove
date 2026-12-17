@@ -112,12 +112,17 @@ final class Edits {
                 if(!known.contains(id))throw new IOException();
                 SharedPreferences.Editor edit=data.edit();
                 if(form.optBoolean("reset")){
-                    for(String k:new String[]{"title","artist","album","cover"})edit.remove(k+id);
+                    for(String k:new String[]{"title","artist","album","cover","releaseDate","genre"})edit.remove(k+id);
                 }else{
                     for(String k:new String[]{"title","artist","album"}){
                         String v=form.getString(k).trim();
                         if(v.length()>500 || (k.equals("title")&&v.isEmpty()))throw new IOException();
                         edit.putString(k+id,v);
+                    }
+                    for(String key:new String[]{"releaseDate","genre"})if(form.has(key)){
+                        String value=form.getString(key).trim();
+                        if(value.length()>500)throw new IOException();
+                        edit.putString(key+id,value);
                     }
                     String token=form.optString("picture","");
                     if(!token.isEmpty()){
